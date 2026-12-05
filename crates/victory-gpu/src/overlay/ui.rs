@@ -94,16 +94,16 @@ pub(crate) const FPS_CAP_PRESETS: [(&str, f32); 9] = [
     ("90 FPS  (11.1 ms)", 11.111),
     ("120 FPS  (8.3 ms)", 8.333),
     ("144 FPS  (6.9 ms)", 6.944),
-    ("Uncapped", 0.0),
+    ("不限制", 0.0),
 ];
 
 /// Returns the short display label for the currently active frame cap.
 pub(crate) fn current_fps_cap_label(capped: bool, ms: f32) -> String {
     if !capped {
-        return "Game Default (30 FPS)".to_owned();
+        return "游戏默认（30 FPS）".to_owned();
     }
     if ms <= 0.05 {
-        return "Uncapped".to_owned();
+        return "不限制".to_owned();
     }
     for (label, target_ms) in FPS_CAP_PRESETS {
         if target_ms > 0.0 && (ms - target_ms).abs() < 0.2 {
@@ -113,20 +113,50 @@ pub(crate) fn current_fps_cap_label(capped: bool, ms: f32) -> String {
     format!("{:.0} FPS  ({ms:.1} ms)", 1000.0 / ms)
 }
 
-/// Short badge label for the drawer footer ("60 FPS cap" / "Uncapped").
+/// Short badge label for the drawer footer ("60 FPS cap" / "不限制").
 fn short_fps_cap_badge(capped: bool, ms: f32) -> String {
     if !capped {
-        return "Game Default".to_owned();
+        return "游戏默认".to_owned();
     }
     if ms <= 0.05 {
-        return "Uncapped".to_owned();
+        return "不限制".to_owned();
     }
     format!("{:.0} FPS cap", (1000.0 / ms).round())
+}
+
+/// egui's built-in fonts carry no CJK glyphs, so the Chinese overlay loads one
+/// of Windows' own faces once (the first that parses as a single font file).
+/// A font collection (.ttc) is skipped: it is not a single face.
+pub(crate) fn install_cjk_font(ctx: &egui::Context) {
+    static DONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if DONE.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    const CANDIDATES: [&str; 4] = [
+        "C:\\Windows\\Fonts\\Deng.ttf",
+        "C:\\Windows\\Fonts\\simhei.ttf",
+        "C:\\Windows\\Fonts\\msyh.ttc",
+        "C:\\Windows\\Fonts\\simsun.ttc",
+    ];
+    for path in CANDIDATES {
+        let Ok(bytes) = std::fs::read(path) else { continue };
+        if bytes.len() < 4 || &bytes[..4] == b"ttcf" {
+            continue;
+        }
+        let mut fonts = egui::FontDefinitions::default();
+        fonts.font_data.insert("cjk".to_owned(), std::sync::Arc::new(egui::FontData::from_owned(bytes)));
+        for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+            fonts.families.entry(family).or_default().push("cjk".to_owned());
+        }
+        ctx.set_fonts(fonts);
+        return;
+    }
 }
 
 /// The overlay's look, put on a context once.
 pub(crate) fn apply_style(ctx: &egui::Context) {
     use egui::TextStyle;
+    install_cjk_font(ctx);
     ctx.set_visuals(egui::Visuals::dark());
     ctx.style_mut(|s| {
         s.text_styles.insert(TextStyle::Heading, FontId::proportional(17.0));
@@ -328,12 +358,12 @@ pub(crate) enum Tab {
 }
 
 const TABS: [(Tab, &str); 6] = [
-    (Tab::Display, "Display"),
-    (Tab::Graphics, "Graphics"),
-    (Tab::Lighting, "Lighting"),
-    (Tab::Overlay, "Overlay"),
-    (Tab::Cheats, "Cheats"),
-    (Tab::Dev, "Dev"),
+    (Tab::Display, "显示"),
+    (Tab::Graphics, "画质"),
+    (Tab::Lighting, "光照"),
+    (Tab::Overlay, "覆盖层"),
+    (Tab::Cheats, "作弊"),
+    (Tab::Dev, "开发"),
 ];
 
 /// Tabs shown: 4 clean player tabs by default, plus opt-in Cheats and Dev tabs.
@@ -423,13 +453,13 @@ impl Default for MenuState {
 
 /// The FSR profiles the menu offers for the next start: saved value, label.
 const FSR_PROFILES: [(&str, &str); 5] = [
-    ("off", "Off (Native)"),
-    ("quality", "Quality · 1440p"),
-    ("balanced", "Balanced · 1270p"),
-    ("performance", "Performance · 1080p"),
-    ("ultra-performance", "Ultra Perf · 720p"),
+    ("off", "关闭（原生）"),
+    ("quality", "画质 · 1440p"),
+    ("balanced", "均衡 · 1270p"),
+    ("performance", "性能 · 1080p"),
+    ("ultra-performance", "超级性能 · 720p"),
 ];
-const FSR_VERSIONS: [(&str, &str); 2] = [("3", "FSR 3.1"), ("4", "FSR 4 (auto)")];
+const FSR_VERSIONS: [(&str, &str); 2] = [("3", "FSR 3.1"), ("4", "FSR 4（自动）")];
 
 /// What the saved settings say for the next start (`fsr_profile`,
 /// `fsr_version`), with the defaults (off, 3) for anything else.
@@ -1085,20 +1115,20 @@ fn hud_card(ui: &mut egui::Ui, stats: &Stats, opacity: f32, show_graph: bool, sh
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if stats.ram_total > 0 {
                             ui.label(RichText::new(format!("{:.1}G", gib(stats.ram_used))).size(10.5).strong().monospace().color(TEXT));
-                            ui.label(RichText::new("RAM").size(10.5).color(DIM));
+                            ui.label(RichText::new("内存").size(10.5).color(DIM));
                         }
                     });
                 });
             }
             if show_dev {
                 hairline(ui);
-                kv(ui, "Submit", format!("{:.1} ms", stats.submit_ms), if stats.submit_ms > 30.0 { AMBER } else { SUBTEXT });
+                kv(ui, "提交", format!("{:.1} ms", stats.submit_ms), if stats.submit_ms > 30.0 { AMBER } else { SUBTEXT });
                 if let Some(t) = stats.translators {
-                    kv(ui, "Late lists", format!("{:.1} · {:.0} ms", t.late_lists, t.latest_ms), if t.late_lists >= 1.0 { AMBER } else { SUBTEXT });
+                    kv(ui, "迟到列表", format!("{:.1} · {:.0} ms", t.late_lists, t.latest_ms), if t.late_lists >= 1.0 { AMBER } else { SUBTEXT });
                 }
             }
             if stats.pipelines_making > 0 {
-                kv(ui, "Pipelines", format!("{} compiling", stats.pipelines_making), AMBER);
+                kv(ui, "管线", format!("{} compiling", stats.pipelines_making), AMBER);
             }
         })
         .response;
@@ -1216,7 +1246,7 @@ fn entry_row(
                 changed = true;
             }
             if resp.drag_stopped() || (resp.changed() && !resp.dragged()) {
-                tracing::info!("menu: {} = {}", value.name, value.get());
+                tracing::info!("菜单：{} = {}", value.name, value.get());
             }
         }
     });
@@ -1248,7 +1278,7 @@ fn display_tab(ui: &mut egui::Ui, stats: &Stats, state: &mut MenuState, inspecto
         if dlss_active {
             format!("NVIDIA DLSS {}", crate::dlss::dlss_version_label())
         } else {
-            "Game Native".to_owned()
+            "游戏原生".to_owned()
         }
     });
     let (fg_line, fg_live) = crate::framegen::status_line();
@@ -1259,7 +1289,7 @@ fn display_tab(ui: &mut egui::Ui, stats: &Stats, state: &mut MenuState, inspecto
         .clone();
     let mut picked = (profile.clone(), version.clone());
 
-    section_label(ui, "Performance & Frame Pacing");
+    section_label(ui, "性能与帧节奏");
 
     // 1. Unified Framerate Cap dropdown (replaces bool + ms slider + quick chips).
     let capped = crate::live::FRAME_INTERVAL_SET.get();
@@ -1272,9 +1302,9 @@ fn display_tab(ui: &mut egui::Ui, stats: &Stats, state: &mut MenuState, inspecto
         ui,
         state,
         "display.fps_cap",
-        "Framerate cap",
-        Some(("Applies immediately & saves across runs", DIM)),
-        Some(("LIVE", TEAL_SOFT, TEAL)),
+        "帧率上限",
+        Some(("立即生效，并跨启动保存", DIM)),
+        Some(("实时", TEAL_SOFT, TEAL)),
         cap_modified,
         |ui| {
             egui::ComboBox::from_id_salt("victory fps cap")
@@ -1294,8 +1324,8 @@ fn display_tab(ui: &mut egui::Ui, stats: &Stats, state: &mut MenuState, inspecto
     );
     if cap_active {
         *inspector = InspectorInfo {
-            title: "Framerate Cap".to_owned(),
-            body: "Locks both ReVIctory's frame clock and the game's internal limiter to a single target rate — or Uncapped for maximum FPS. Remembered across launches.".to_owned(),
+            title: "帧率上限".to_owned(),
+            body: "把 ReVIctory 的帧时钟和游戏内部的限速器一起锁到同一个目标帧率，或选「不限制」以获取最高帧率。会跨启动记住。".to_owned(),
             reset_entry: None,
         };
     }
@@ -1313,9 +1343,9 @@ fn display_tab(ui: &mut egui::Ui, stats: &Stats, state: &mut MenuState, inspecto
         ui,
         state,
         "display.upscaler",
-        "Upscaler quality",
+        "超分质量",
         Some((&upscaler_sub, if dlss_active { TEAL } else { DIM })),
-        Some(("NEXT RUN", ROSE_SOFT, ROSE_TEXT)),
+        Some(("下次启动生效", ROSE_SOFT, ROSE_TEXT)),
         picked.0 != "off",
         |ui| {
             egui::ComboBox::from_id_salt("victory upscaler quality")
@@ -1332,8 +1362,8 @@ fn display_tab(ui: &mut egui::Ui, stats: &Stats, state: &mut MenuState, inspecto
     );
     if prof_active {
         *inspector = InspectorInfo {
-            title: "Upscaler Quality Preset".to_owned(),
-            body: "Selects the PC upscaling render preset (Quality / Balanced / Performance) used by NVIDIA DLSS or AMD FSR on the next launch.".to_owned(),
+            title: "超分质量预设".to_owned(),
+            body: "选择 NVIDIA DLSS 或 AMD FSR 下次启动时使用的 PC 超分渲染预设（画质 / 均衡 / 性能）。".to_owned(),
             reset_entry: None,
         };
     }
@@ -1345,8 +1375,8 @@ fn display_tab(ui: &mut egui::Ui, stats: &Stats, state: &mut MenuState, inspecto
             ui,
             state,
             "display.fsr_ver",
-            "FSR version",
-            Some(("Live when PC FSR is active", DIM)),
+            "FSR 版本",
+            Some(("PC FSR 启用时实时生效", DIM)),
             None,
             false,
             |ui| {
@@ -1364,8 +1394,8 @@ fn display_tab(ui: &mut egui::Ui, stats: &Stats, state: &mut MenuState, inspecto
         );
         if ver_active {
             *inspector = InspectorInfo {
-                title: "AMD FSR Version".to_owned(),
-                body: "Switches between FSR 3.1 and FSR 4 (where supported by the GPU). Applies immediately when running with the PC FSR upscaler.".to_owned(),
+                title: "AMD FSR 版本".to_owned(),
+                body: "在 FSR 3.1 与 FSR 4 之间切换（显卡支持时）。使用 PC FSR 超分运行时立即生效。".to_owned(),
                 reset_entry: None,
             };
         }
@@ -1377,17 +1407,17 @@ fn display_tab(ui: &mut egui::Ui, stats: &Stats, state: &mut MenuState, inspecto
         if picked.1 != version {
             super::choose_fsr_version(&picked.1);
         }
-        tracing::info!("menu: FSR for the next start = {} (version {})", picked.0, picked.1);
+        tracing::info!("菜单：下次启动的 FSR = {}（版本 {}）", picked.0, picked.1);
         state.fsr_next = Some(picked);
     }
 
     section_label(ui, "Post-Processing");
     for e in crate::live::entries().iter().filter(|e| e.group == "Post-processing") {
-        entry_row(ui, state, e, Some(("Switches live on next frame", DIM)), inspector);
+        entry_row(ui, state, e, Some(("下一帧实时切换", DIM)), inspector);
     }
 
     // Compact live session summary card.
-    section_label(ui, "Session Summary");
+    section_label(ui, "本次会话概览");
     egui::Frame::new()
         .fill(GLASS_PANEL)
         .stroke(Stroke::new(1.0f32, BORDER_SUBTLE))
@@ -1396,14 +1426,14 @@ fn display_tab(ui: &mut egui::Ui, stats: &Stats, state: &mut MenuState, inspecto
         .show(ui, |ui| {
             ui.set_width((ui.available_width() - 2.0).max(160.0));
             ui.spacing_mut().item_spacing.y = 3.0;
-            kv(ui, "Output", format!("{}×{}  ·  {} draws", stats.size.0, stats.size.1, stats.draws), TEXT);
-            kv(ui, "Upscaler", active_upscaler, if dlss_active { TEAL } else { TEXT });
+            kv(ui, "输出", format!("{}×{}  ·  {} 次绘制", stats.size.0, stats.size.1, stats.draws), TEXT);
+            kv(ui, "超分", active_upscaler, if dlss_active { TEAL } else { TEXT });
             if let Some(g) = stats.generation {
                 let presented = if g.measured { format!("{:.0}", g.presented_fps) } else { format!("~{:.0}", g.presented_fps) };
-                kv(ui, "Frame gen", format!("{presented} fps ({:.0} real)", g.real_fps), TEAL);
+                kv(ui, "帧生成", format!("{presented} fps（实际 {:.0}）", g.real_fps), TEAL);
             }
             if !stats.gpu_name.is_empty() {
-                kv(ui, "Adapter", stats.gpu_name.clone(), DIM);
+                kv(ui, "显卡", stats.gpu_name.clone(), DIM);
             }
         });
 }
@@ -1414,40 +1444,40 @@ fn display_tab(ui: &mut egui::Ui, stats: &Stats, state: &mut MenuState, inspecto
 
 fn knob_label(name: &str) -> &'static str {
     match name {
-        "ambientLightingQuality" => "Ambient lighting",
-        "directionalShadowQuality" => "Sun shadows",
-        "globalIlluminationQuality" => "Global illumination",
-        "hairQuality" => "Hair",
-        "lightingQuality" => "Lighting",
-        "localShadowQuality" => "Local light shadows",
-        "mirrorQuality" => "Mirrors",
-        "particleQuality" => "Particles",
-        "reflectionQuality" => "Reflections",
-        "taa" => "Anti-aliasing",
-        "tessellation" => "Tessellation",
-        "textureQuality" => "Textures",
-        "volumetricsQuality" => "Volumetrics",
-        "waterQuality" => "Water",
-        "decalQuality" => "Decals",
-        "particleLightingQuality" => "Particle lighting",
-        "scatteringVolumeQuality" => "Light scattering",
-        "terrainQuality" => "Terrain",
-        "terrainShadowQuality" => "Terrain shadows",
-        "treeQuality" => "Trees",
-        "imposterQuality" => "Far trees",
-        "volumetricsLightingQuality" => "Volumetric lighting",
-        "waterLightingQuality" => "Water lighting",
-        "waterReflectionQuality" => "Water reflections",
-        "waterRefractionQuality" => "Water refraction",
-        "waterSimulationQuality" => "Water simulation",
-        "waterTessellationQuality" => "Water tessellation",
+        "ambientLightingQuality" => "环境光",
+        "directionalShadowQuality" => "太阳阴影",
+        "globalIlluminationQuality" => "全局光照",
+        "hairQuality" => "毛发",
+        "lightingQuality" => "光照",
+        "localShadowQuality" => "局部光源阴影",
+        "mirrorQuality" => "镜面",
+        "particleQuality" => "粒子",
+        "reflectionQuality" => "反射",
+        "taa" => "抗锯齿",
+        "tessellation" => "细分曲面",
+        "textureQuality" => "纹理",
+        "volumetricsQuality" => "体积光",
+        "waterQuality" => "水面",
+        "decalQuality" => "贴花",
+        "particleLightingQuality" => "粒子光照",
+        "scatteringVolumeQuality" => "光散射",
+        "terrainQuality" => "地形",
+        "terrainShadowQuality" => "地形阴影",
+        "treeQuality" => "树木",
+        "imposterQuality" => "远景树木",
+        "volumetricsLightingQuality" => "体积光照",
+        "waterLightingQuality" => "水面光照",
+        "waterReflectionQuality" => "水面反射",
+        "waterRefractionQuality" => "水面折射",
+        "waterSimulationQuality" => "水面模拟",
+        "waterTessellationQuality" => "水面细分",
         _ => "",
     }
 }
 
 fn knob_category(name: &str) -> &'static str {
     match name {
-        "directionalShadowQuality" | "localShadowQuality" | "terrainShadowQuality" => "Shadows",
+        "directionalShadowQuality" | "localShadowQuality" | "terrainShadowQuality" => "阴影",
         "globalIlluminationQuality"
         | "ambientLightingQuality"
         | "lightingQuality"
@@ -1455,9 +1485,9 @@ fn knob_category(name: &str) -> &'static str {
         | "mirrorQuality"
         | "volumetricsQuality"
         | "volumetricsLightingQuality"
-        | "scatteringVolumeQuality" => "Lighting & Reflections",
+        | "scatteringVolumeQuality" => "光照与反射",
         "textureQuality" | "taa" | "tessellation" | "terrainQuality" | "treeQuality" | "imposterQuality" | "hairQuality" | "decalQuality" => {
-            "World & Detail"
+            "世界与细节"
         }
         "waterQuality"
         | "waterLightingQuality"
@@ -1466,41 +1496,41 @@ fn knob_category(name: &str) -> &'static str {
         | "waterSimulationQuality"
         | "waterTessellationQuality"
         | "particleQuality"
-        | "particleLightingQuality" => "Water & Particles",
-        _ => "Other",
+        | "particleLightingQuality" => "水面与粒子",
+        _ => "其他",
     }
 }
 
 fn knob_description(name: &str) -> &'static str {
     match name {
-        "directionalShadowQuality" => "Sunlight shadow cascade resolution (0: 1536 px, 1: 1280 px, 2: 2048 px, 3: 4096 px). Lowering saves significant GPU shadow time.",
-        "localShadowQuality" => "Shadow map tile resolution for headlights, streetlamps, and indoor lights (0: 384 px, 1–2: 512 px, 3: 1024 px).",
-        "globalIlluminationQuality" => "Bounce-lighting fidelity across interiors and streets. High GPU cost in dense urban scenes.",
-        "ambientLightingQuality" => "Ambient sky and bounce fill quality across world geometry.",
-        "reflectionQuality" => "Reflection resolution and update fidelity on glass, water, and vehicles.",
-        "taa" => "Built-in Temporal Anti-Aliasing and subpixel jitter. When DLSS or FSR is active, the upscaler handles temporal anti-aliasing.",
-        "textureQuality" => "Streaming mip bias and surface detail resolution. Directly impacts VRAM usage.",
-        "volumetricsQuality" => "Volumetric fog, clouds, and atmospheric light shafts.",
-        "treeQuality" => "Near-field foliage density, branches, and leaf geometry detail.",
-        "imposterQuality" => "Distant tree and foliage billboard quality.",
-        "waterQuality" => "Ocean and water surface shading detail.",
-        _ => "Adjusts this in-game graphics tier. Stage changes, then click Apply in the footer to rebuild live.",
+        "directionalShadowQuality" => "太阳光阴影级联分辨率（0：1536 px，1：1280 px，2：2048 px，3：4096 px）。调低可明显减少 GPU 阴影耗时。",
+        "localShadowQuality" => "车灯、路灯与室内光源的阴影贴图瓦片分辨率（0：384 px，1–2：512 px，3：1024 px）。",
+        "globalIlluminationQuality" => "室内与街道的反弹光照精度。在密集城市场景中 GPU 开销较高。",
+        "ambientLightingQuality" => "世界几何体上的环境天光与反弹补光质量。",
+        "reflectionQuality" => "玻璃、水面与车辆上的反射分辨率与更新精度。",
+        "taa" => "内置的时域抗锯齿与子像素抖动。启用 DLSS 或 FSR 时，由超分负责时域抗锯齿。",
+        "textureQuality" => "流送 mip 偏移与表面细节分辨率。直接影响显存占用。",
+        "volumetricsQuality" => "体积雾、云层与大气光束。",
+        "treeQuality" => "近景植被密度、枝干与叶片几何细节。",
+        "imposterQuality" => "远景树木与植被广告牌质量。",
+        "waterQuality" => "海洋与水面着色细节。",
+        _ => "调整游戏内的画质档位。改完后点底部的「应用」来实时重建。",
     }
 }
 
 /// The text of value `v` of a level (used by tooltips and tests).
 pub(crate) fn knob_value(name: &str, v: u32) -> String {
     match (name, v) {
-        ("directionalShadowQuality", 0) => "1536 px cascades".to_owned(),
-        ("directionalShadowQuality", 1) => "1280 px cascades".to_owned(),
-        ("directionalShadowQuality", 2) => "2048 px cascades".to_owned(),
-        ("directionalShadowQuality", 3) => "4096 px cascades".to_owned(),
-        ("localShadowQuality", 0) => "384 px tiles".to_owned(),
-        ("localShadowQuality", 1 | 2) => format!("512 px tiles ({v})"),
-        ("localShadowQuality", 3) => "1024 px tiles".to_owned(),
-        ("taa", 0) => "Off (no TAA, no jitter)".to_owned(),
-        ("taa", 1) => "TAA (Standard)".to_owned(),
-        ("taa", 2) => "TAA High (with pre-pass)".to_owned(),
+        ("directionalShadowQuality", 0) => "1536 px 级联".to_owned(),
+        ("directionalShadowQuality", 1) => "1280 px 级联".to_owned(),
+        ("directionalShadowQuality", 2) => "2048 px 级联".to_owned(),
+        ("directionalShadowQuality", 3) => "4096 px 级联".to_owned(),
+        ("localShadowQuality", 0) => "384 px 瓦片".to_owned(),
+        ("localShadowQuality", 1 | 2) => format!("{v} px 瓦片"),
+        ("localShadowQuality", 3) => "1024 px 瓦片".to_owned(),
+        ("taa", 0) => "关闭（无 TAA、无抖动）".to_owned(),
+        ("taa", 1) => "TAA（标准）".to_owned(),
+        ("taa", 2) => "TAA 高（带预处理）".to_owned(),
         _ => format!("Level {v}"),
     }
 }
@@ -1508,21 +1538,21 @@ pub(crate) fn knob_value(name: &str, v: u32) -> String {
 /// Human-readable short value for the inline stepper.
 fn knob_short_value(name: &str, v: u32) -> String {
     match (name, v) {
-        ("directionalShadowQuality", 0) => "Med · 1536".to_owned(),
-        ("directionalShadowQuality", 1) => "Low · 1280".to_owned(),
-        ("directionalShadowQuality", 2) => "High · 2048".to_owned(),
-        ("directionalShadowQuality", 3) => "Ultra · 4096".to_owned(),
-        ("localShadowQuality", 0) => "Low · 384".to_owned(),
-        ("localShadowQuality", 1) => "Med · 512".to_owned(),
-        ("localShadowQuality", 2) => "High · 512+".to_owned(),
-        ("localShadowQuality", 3) => "Ultra · 1024".to_owned(),
-        ("taa", 0) => "Off".to_owned(),
+        ("directionalShadowQuality", 0) => "中 · 1536".to_owned(),
+        ("directionalShadowQuality", 1) => "低 · 1280".to_owned(),
+        ("directionalShadowQuality", 2) => "高 · 2048".to_owned(),
+        ("directionalShadowQuality", 3) => "超高 · 4096".to_owned(),
+        ("localShadowQuality", 0) => "低 · 384".to_owned(),
+        ("localShadowQuality", 1) => "中 · 512".to_owned(),
+        ("localShadowQuality", 2) => "高 · 512+".to_owned(),
+        ("localShadowQuality", 3) => "超高 · 1024".to_owned(),
+        ("taa", 0) => "关闭".to_owned(),
         ("taa", 1) => "TAA".to_owned(),
-        ("taa", 2) => "TAA High".to_owned(),
-        (_, 0) => "Low".to_owned(),
-        (_, 1) => "Medium".to_owned(),
-        (_, 2) => "High".to_owned(),
-        (_, 3) => "Ultra".to_owned(),
+        ("taa", 2) => "TAA 高".to_owned(),
+        (_, 0) => "低".to_owned(),
+        (_, 1) => "中".to_owned(),
+        (_, 2) => "高".to_owned(),
+        (_, 3) => "超高".to_owned(),
         _ => format!("Tier {v}"),
     }
 }
@@ -1560,7 +1590,7 @@ fn graphics_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspec
     let settings = super::feed::title_settings();
     let Some(settings) = settings.as_ref() else {
         ui.add_space(6.0);
-        note(ui, "Waiting for the game to publish its graphics quality settings...", DIM);
+        note(ui, "正在等待游戏发布画质设置…", DIM);
         return;
     };
     let editable = settings.edit.is_ok();
@@ -1590,11 +1620,11 @@ fn graphics_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspec
         }
     }
 
-    section_label(ui, "Quick Quality Preset");
+    section_label(ui, "快速画质预设");
     let sync_status = match settings.update {
-        (0, _) | (_, None) => format!("{} knobs · {:.0}s ago", settings.knobs.len(), settings.at.elapsed().as_secs_f32()),
-        (n, Some(ago)) if ago < 2.0 => format!("{} knobs · sync active ({n})", settings.knobs.len()),
-        (_, Some(ago)) => format!("{} knobs · last sync {ago:.0}s ago", settings.knobs.len()),
+        (0, _) | (_, None) => format!("{} 个旋钮 · {:.0}s 前", settings.knobs.len(), settings.at.elapsed().as_secs_f32()),
+        (n, Some(ago)) if ago < 2.0 => format!("{} 个旋钮 · 同步中（{n}）", settings.knobs.len()),
+        (_, Some(ago)) => format!("{} 个旋钮 · 上次同步 {ago:.0}s 前", settings.knobs.len()),
     };
     ui.label(RichText::new(sync_status).size(10.0).color(FAINT));
     egui::Frame::new()
@@ -1606,7 +1636,7 @@ fn graphics_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspec
             ui.set_width((ui.available_width() - 2.0).max(160.0));
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
-                for (label, tier) in [("Performance", 0), ("Balanced", 1), ("High", 2), ("Ultra", 3)] {
+                for (label, tier) in [("性能", 0), ("均衡", 1), ("高", 2), ("超高", 3)] {
                     if chip_button(ui, label, false, editable).clicked() {
                         stage_quality_preset(state, &settings.knobs, tier);
                     }
@@ -1614,7 +1644,7 @@ fn graphics_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspec
             });
         });
 
-    let categories = ["Shadows", "Lighting & Reflections", "World & Detail", "Water & Particles", "Other"];
+    let categories = ["阴影", "光照与反射", "世界与细节", "水面与粒子", "其他"];
     for (cat_idx, cat) in categories.iter().enumerate() {
         let group: Vec<&TitleKnob> = settings.knobs.iter().filter(|k| knob_category(k.name) == *cat).collect();
         if group.is_empty() {
@@ -1642,7 +1672,7 @@ fn graphics_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspec
                         k.name,
                         display,
                         None,
-                        if edited { Some(("PENDING", ROSE_SOFT, ROSE_TEXT)) } else { None },
+                        if edited { Some(("待应用", ROSE_SOFT, ROSE_TEXT)) } else { None },
                         edited || k.value != k.start,
                         |ui| {
                             let delta = vice_stepper(ui, &short, edited, editable);
@@ -1660,9 +1690,9 @@ fn graphics_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspec
                     }
                     if active {
                         let extra = if edited {
-                            format!(" Pending: {} (live: {}).", knob_value(k.name, chosen), knob_value(k.name, k.value))
+                            format!(" 待应用：{}（实时：{}）。", knob_value(k.name, chosen), knob_value(k.name, k.value))
                         } else {
-                            format!(" Current: {}.", knob_value(k.name, k.value))
+                            format!(" 当前：{}。", knob_value(k.name, k.value))
                         };
                         *inspector = InspectorInfo {
                             title: display.to_owned(),
@@ -1683,33 +1713,33 @@ fn lighting_tab(ui: &mut egui::Ui, state: &mut MenuState, ambient_on: bool, insp
     if !ambient_on {
         note(
             ui,
-            "Indirect light stand-in is inactive this run (ray tracing active or VICTORY_AMBIENT unset at launch).",
+            "本轮未启用间接光替代（光追已开，或启动时未设置 VICTORY_AMBIENT）。",
             AMBER,
         );
         ui.add_space(6.0);
     }
 
-    section_label(ui, "Ambient & Crease Lighting");
-    entry_row_by_name(ui, state, "VICTORY_AMBIENT", Some(("Hotkeys: F6 / F7", DIM)), inspector);
-    entry_row_by_name(ui, state, "VICTORY_AMBIENT_SHADE on", Some(("Depth contact AO · Hotkey: F8", DIM)), inspector);
+    section_label(ui, "环境光与折痕光照");
+    entry_row_by_name(ui, state, "VICTORY_AMBIENT", Some(("热键：F6 / F7", DIM)), inspector);
+    entry_row_by_name(ui, state, "VICTORY_AMBIENT_SHADE on", Some(("深度接触 AO · 热键：F8", DIM)), inspector);
     if crate::live::AMBIENT_SHADED.get() {
         entry_row_by_name(ui, state, "VICTORY_AMBIENT_SHADE strength", None, inspector);
     }
 
-    section_label(ui, "Indoor Reflections");
+    section_label(ui, "室内反射");
     entry_row_by_name(
         ui,
         state,
         "VICTORY_REFLECT_STANDIN",
-        Some(("Prevents sky bleed on indoor floors when RT is off", DIM)),
+        Some(("关闭光追时防止室内地板透出天空", DIM)),
         inspector,
     );
 
     ui.add_space(8.0);
     ui.horizontal(|ui| {
-        if chip_button(ui, "Restore Launch Lighting (F9)", false, true).clicked() {
+        if chip_button(ui, "恢复启动时光照（F9）", false, true).clicked() {
             crate::ambient::reset();
-            tracing::info!("menu: lighting back to what the run started with");
+            tracing::info!("菜单：光照恢复为本轮启动时的状态");
         }
     });
 
@@ -1722,13 +1752,13 @@ fn lighting_tab(ui: &mut egui::Ui, state: &mut MenuState, ambient_on: bool, insp
         .show(ui, |ui| {
             ui.set_width((ui.available_width() - 2.0).max(160.0));
             ui.label(
-                RichText::new("17 advanced lighting stand-in parameters (probe settle, ray-miss bounds, glass/water gates, depth collisions) are kept in the opt-in Dev tab.")
+                RichText::new("17 个高级光照替代参数（探针收敛、光线未命中边界、玻璃/水面门限、深度碰撞）放在可选择启用的「开发」页里。")
                     .size(10.5)
                     .color(DIM),
             );
             if !crate::live::DEV_MODE.get() {
                 ui.add_space(4.0);
-                if chip_button(ui, "Enable Dev Tab", false, true).clicked() {
+                if chip_button(ui, "启用「开发」页", false, true).clicked() {
                     crate::live::DEV_MODE.set(true);
                     crate::overlay::save("dev_mode", "1");
                     state.tab = Tab::Dev;
@@ -1742,16 +1772,16 @@ fn lighting_tab(ui: &mut egui::Ui, state: &mut MenuState, ambient_on: bool, insp
 // ============================================================================
 
 fn overlay_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut InspectorInfo) {
-    section_label(ui, "F3 Performance HUD");
+    section_label(ui, "F3 性能 HUD");
 
     let mut hud_on = super::hud_shown();
     let shown_active = glass_row(
         ui,
         state,
         "overlay.hud_shown",
-        "Show F3 HUD",
-        Some(("Hotkey: F3 · Remembers state across restarts", DIM)),
-        Some(("LIVE", TEAL_SOFT, TEAL)),
+        "显示 F3 HUD",
+        Some(("热键：F3 · 状态跨重启保留", DIM)),
+        Some(("实时", TEAL_SOFT, TEAL)),
         hud_on,
         |ui| {
             if vice_toggle(ui, &mut hud_on).changed() {
@@ -1761,8 +1791,8 @@ fn overlay_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspect
     );
     if shown_active {
         *inspector = InspectorInfo {
-            title: "Show F3 Performance HUD".to_owned(),
-            body: "Toggles the in-game F3 telemetry overlay. Your open or closed choice is saved in overlay.txt and restored on the next launch.".to_owned(),
+            title: "显示 F3 性能 HUD".to_owned(),
+            body: "开关游戏内的 F3 遥测覆盖层。开关状态保存在 overlay.txt 里，下次启动恢复。".to_owned(),
             reset_entry: None,
         };
     }
@@ -1772,9 +1802,9 @@ fn overlay_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspect
         ui,
         state,
         "overlay.hud_style",
-        "HUD layout",
-        Some(("Frameless, Compact Bar, Telemetry Card, or Compact Badge", DIM)),
-        Some(("LIVE", TEAL_SOFT, TEAL)),
+        "HUD 布局",
+        Some(("无边框、紧凑条、遥测卡片或紧凑徽章", DIM)),
+        Some(("实时", TEAL_SOFT, TEAL)),
         false,
         |ui| {
             egui::ComboBox::from_id_salt("victory hud style")
@@ -1791,8 +1821,8 @@ fn overlay_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspect
     );
     if style_active {
         *inspector = InspectorInfo {
-            title: "F3 HUD Layout".to_owned(),
-            body: "Choose how the F3 performance overlay is drawn: Frameless (shadowed telemetry with no box), Compact Bar, Telemetry Card, or Compact Badge.".to_owned(),
+            title: "F3 HUD 布局".to_owned(),
+            body: "选择 F3 性能覆盖层的画法：无边框（带阴影、没有边框的遥测）、紧凑条、遥测卡片或紧凑徽章。".to_owned(),
             reset_entry: None,
         };
     }
@@ -1802,7 +1832,7 @@ fn overlay_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspect
         ui,
         state,
         "overlay.hud_corner",
-        "HUD position",
+        "HUD 位置",
         None,
         None,
         false,
@@ -1821,8 +1851,8 @@ fn overlay_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspect
     );
     if corner_active {
         *inspector = InspectorInfo {
-            title: "F3 HUD Position".to_owned(),
-            body: "Anchors the F3 overlay to any corner of the screen (Horizontal Ticker switches between top-center and bottom-center).".to_owned(),
+            title: "F3 HUD 位置".to_owned(),
+            body: "把 F3 覆盖层固定在屏幕任意一角（横向滚动条在顶部居中与底部居中之间切换）。".to_owned(),
             reset_entry: None,
         };
     }
@@ -1830,15 +1860,15 @@ fn overlay_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspect
     entry_row_by_name(ui, state, "VICTORY_HUD_OPACITY", None, inspector);
     entry_row_by_name(ui, state, "VICTORY_OVERLAY_SCALE", None, inspector);
 
-    section_label(ui, "F3 HUD Metrics");
+    section_label(ui, "F3 HUD 指标");
     entry_row_by_name(ui, state, "VICTORY_HUD_GRAPH", None, inspector);
     entry_row_by_name(ui, state, "VICTORY_HUD_CPU_RAM", None, inspector);
-    entry_row_by_name(ui, state, "VICTORY_HUD_DEV", Some(("Submit ms & Late command lists", DIM)), inspector);
+    entry_row_by_name(ui, state, "VICTORY_HUD_DEV", Some(("提交耗时与迟到命令列表", DIM)), inspector);
 
-    section_label(ui, "Interface & Extra Tabs");
+    section_label(ui, "界面与额外标签页");
     entry_row_by_name(ui, state, "VICTORY_STARTUP_CARD", None, inspector);
-    entry_row_by_name(ui, state, "VICTORY_CHEATS", Some(("Adds Cheats tab to F1 drawer", DIM)), inspector);
-    entry_row_by_name(ui, state, "VICTORY_DEV_MODE", Some(("Adds Dev telemetry, tools & deep tuning tab", DIM)), inspector);
+    entry_row_by_name(ui, state, "VICTORY_CHEATS", Some(("在 F1 抽屉里加入「作弊」页", DIM)), inspector);
+    entry_row_by_name(ui, state, "VICTORY_DEV_MODE", Some(("加入「开发」页（遥测、工具与深度调校）", DIM)), inspector);
 }
 
 // ============================================================================
@@ -1848,26 +1878,26 @@ fn overlay_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspect
 fn cheat_description(cheat: super::feed::Cheat) -> &'static str {
     use super::feed::Cheat;
     match cheat {
-        Cheat::Heal => "Refills the player's health to full immediately.",
-        Cheat::ClearWanted => "Clears all active wanted stars immediately.",
-        Cheat::WantedUp => "Raises the current wanted level by one star.",
-        Cheat::WantedDown => "Lowers the current wanted level by one star.",
-        Cheat::NeverWanted(_) => "Continuously clears wanted level while enabled so police never pursue you.",
-        Cheat::RepairVehicle => "Restores the current vehicle's body, panels, and engine health.",
-        Cheat::VehicleGodMode(_) => "Continuously repairs your current vehicle on every tick while driving.",
-        Cheat::FlipVehicle => "Levels an overturned vehicle upright and clears any frozen state.",
-        Cheat::DeleteVehicle => "Removes your current vehicle (or the last vehicle you spawned).",
-        Cheat::WarpIntoLastVehicle => "Warps the player directly into the driver seat of the last spawned vehicle.",
-        Cheat::NextWeather => "Cycles the world to the next weather type.",
-        Cheat::SetWeather { .. } => "Switches the world immediately to the chosen weather type (with optional lock).",
-        Cheat::SetHour(_) | Cheat::SetTime { .. } => "Sets the in-game clock to the chosen time of day.",
-        Cheat::FreezeTime(_) => "Pauses or resumes the in-game time-of-day clock.",
-        Cheat::SpawnVehicle { .. } => "Spawns any vehicle from the game's live catalog on the ground with active physics, optionally seating you inside.",
-        Cheat::AddCash => "Grants ~$100,000 through the game's reward transaction.",
-        Cheat::GodMode(_) => "Continuously refills player health while enabled.",
-        Cheat::EquipClothing { .. } => "Streams (if needed) and equips an outfit or individual clothing item live on your active character.",
-        Cheat::RemoveClothing { .. } => "Removes the selected outfit or clothing item from your active character.",
-        Cheat::RefreshCatalogs => "Re-scans the game's live vehicle, weather, and active character wardrobe catalogs.",
+        Cheat::Heal => "立刻把玩家生命值回满。",
+        Cheat::ClearWanted => "立刻清除所有通缉星级。",
+        Cheat::WantedUp => "把当前通缉等级提高一星。",
+        Cheat::WantedDown => "把当前通缉等级降低一星。",
+        Cheat::NeverWanted(_) => "开启期间持续清空通缉等级，警察不会追你。",
+        Cheat::RepairVehicle => "修复当前载具的车身、面板与引擎。",
+        Cheat::VehicleGodMode(_) => "驾驶时每一帧持续修理当前载具。",
+        Cheat::FlipVehicle => "把翻车的载具翻正，并清除卡死状态。",
+        Cheat::DeleteVehicle => "删除当前载具（或你上一辆生成的载具）。",
+        Cheat::WarpIntoLastVehicle => "把玩家直接送到上一辆生成载具的驾驶座。",
+        Cheat::NextWeather => "把世界切换到下一种天气。",
+        Cheat::SetWeather { .. } => "立刻把世界切到所选天气（可选锁定）。",
+        Cheat::SetHour(_) | Cheat::SetTime { .. } => "把游戏内时钟设到所选时间。",
+        Cheat::FreezeTime(_) => "暂停或继续游戏内的时间流逝。",
+        Cheat::SpawnVehicle { .. } => "从游戏实时目录里生成任意载具，落在地上并启用物理，可选择直接坐进去。",
+        Cheat::AddCash => "通过游戏的奖励交易给予约 10 万美元。",
+        Cheat::GodMode(_) => "开启期间持续回满玩家生命值。",
+        Cheat::EquipClothing { .. } => "按需流送并把一套服装或单件衣物实时穿到当前角色身上。",
+        Cheat::RemoveClothing { .. } => "从当前角色身上移除所选服装或衣物。",
+        Cheat::RefreshCatalogs => "重新扫描游戏的载具、天气与角色衣橱实时目录。",
     }
 }
 
@@ -1877,10 +1907,10 @@ fn cheats_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspecto
     use super::feed::{Cheat, Outcome};
     let cheats = super::feed::cheats();
     let Some(each) = cheats.each.as_ref() else {
-        note(ui, "Verifying game functions once loaded...", AMBER);
+        note(ui, "函数加载后再校验…", AMBER);
         return;
     };
-    let allowed_of = |c: Cheat| each.iter().find(|e| e.0 == c.kind()).map_or(Err("Not checked.".to_owned()), |e| e.1.clone());
+    let allowed_of = |c: Cheat| each.iter().find(|e| e.0 == c.kind()).map_or(Err("未校验。".to_owned()), |e| e.1.clone());
 
     let vehicles = super::feed::vehicles();
     let weather_cat = super::feed::weathers();
@@ -1911,11 +1941,11 @@ fn cheats_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspecto
     // ------------------------------------------------------------------------
     // 1. Player & Wanted
     // ------------------------------------------------------------------------
-    section_label(ui, "Player & Wanted");
+    section_label(ui, "玩家与通缉");
 
     let god_ok = allowed_of(Cheat::GodMode(false)).is_ok();
     let mut god = super::feed::god_mode();
-    let god_active = glass_row(ui, state, "cheat.god", "God mode", Some(("Continuously refills player health", DIM)), None, god, |ui| {
+    let god_active = glass_row(ui, state, "cheat.god", "无敌", Some(("持续回满玩家生命值", DIM)), None, god, |ui| {
         ui.add_enabled_ui(god_ok, |ui| {
             if vice_toggle(ui, &mut god).changed() {
                 super::feed::request_cheat(Cheat::GodMode(god));
@@ -1924,7 +1954,7 @@ fn cheats_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspecto
     });
     if god_active {
         *inspector = InspectorInfo {
-            title: "God Mode".to_owned(),
+            title: "无敌".to_owned(),
             body: cheat_description(Cheat::GodMode(false)).to_owned(),
             reset_entry: None,
         };
@@ -1936,8 +1966,8 @@ fn cheats_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspecto
         ui,
         state,
         "cheat.never_wanted",
-        "Never wanted",
-        Some(("Keeps police wanted level at 0", DIM)),
+        "永不通缉",
+        Some(("把通缉等级一直保持在 0", DIM)),
         None,
         never_wanted,
         |ui| {
@@ -1950,7 +1980,7 @@ fn cheats_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspecto
     );
     if nw_active {
         *inspector = InspectorInfo {
-            title: "Never Wanted".to_owned(),
+            title: "永不通缉".to_owned(),
             body: cheat_description(Cheat::NeverWanted(false)).to_owned(),
             reset_entry: None,
         };
@@ -1961,27 +1991,27 @@ fn cheats_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspecto
     let clear_ok = allowed_of(Cheat::ClearWanted).is_ok();
     let up_ok = allowed_of(Cheat::WantedUp).is_ok();
     let down_ok = allowed_of(Cheat::WantedDown).is_ok();
-    let quick_active = glass_row(ui, state, "cheat.quick_player", "Quick actions", None, None, false, |ui| {
+    let quick_active = glass_row(ui, state, "cheat.quick_player", "快捷操作", None, None, false, |ui| {
         if chip_button(ui, "+1 ★", false, up_ok).clicked() {
             super::feed::request_cheat(Cheat::WantedUp);
         }
         if chip_button(ui, "-1 ★", false, down_ok).clicked() {
             super::feed::request_cheat(Cheat::WantedDown);
         }
-        if chip_button(ui, "Clear ★", false, clear_ok).clicked() {
+        if chip_button(ui, "清除通缉", false, clear_ok).clicked() {
             super::feed::request_cheat(Cheat::ClearWanted);
         }
         if chip_button(ui, "+$100K", false, cash_ok).clicked() {
             super::feed::request_cheat(Cheat::AddCash);
         }
-        if chip_button(ui, "Heal", false, heal_ok).clicked() {
+        if chip_button(ui, "治疗", false, heal_ok).clicked() {
             super::feed::request_cheat(Cheat::Heal);
         }
     });
     if quick_active {
         *inspector = InspectorInfo {
-            title: "Quick Player Actions".to_owned(),
-            body: "Instantly refill health, add $100,000, or adjust your wanted level.".to_owned(),
+            title: "玩家快捷操作".to_owned(),
+            body: "立刻回满生命值、加 10 万美元或调整通缉等级。".to_owned(),
             reset_entry: None,
         };
     }
@@ -1989,7 +2019,7 @@ fn cheats_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspecto
     // ------------------------------------------------------------------------
     // 2. Vehicle Spawner (Live Catalog + Search + Class Filter + Spawn Inside)
     // ------------------------------------------------------------------------
-    section_label(ui, &format!("Vehicle Spawner ({})", vehicles.len()));
+    section_label(ui, &format!("载具生成器（{}）", vehicles.len()));
 
     let spawn_ok = allowed_of(Cheat::SpawnVehicle { hash: 0, warp_in: false }).is_ok();
     let mut veh_classes: Vec<String> = Vec::new();
@@ -2023,9 +2053,9 @@ fn cheats_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspecto
         .map(|v| format!("{}  [{}]", v.display_label(), v.class_name))
         .unwrap_or_else(|| {
             if vehicles.is_empty() {
-                "Waiting for game catalog...".to_owned()
+                "正在等待游戏目录…".to_owned()
             } else {
-                "No matching vehicles".to_owned()
+                "没有匹配的载具".to_owned()
             }
         });
 
@@ -2043,15 +2073,15 @@ fn cheats_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspecto
                 let search_w = (ui.available_width() - 146.0).max(110.0);
                 ui.add(
                     egui::TextEdit::singleline(&mut state.veh_search)
-                        .hint_text("Search vehicle...")
+                        .hint_text("搜索载具…")
                         .desired_width(search_w),
                 );
-                let cls_text = if state.veh_class.is_empty() { "All classes" } else { state.veh_class.as_str() };
+                let cls_text = if state.veh_class.is_empty() { "全部类别" } else { state.veh_class.as_str() };
                 egui::ComboBox::from_id_salt("cheat veh class")
                     .selected_text(RichText::new(cls_text).size(11.0).color(TEXT))
                     .width(134.0)
                     .show_ui(ui, |ui| {
-                        if ui.selectable_label(state.veh_class.is_empty(), "All classes").clicked() {
+                        if ui.selectable_label(state.veh_class.is_empty(), "全部类别").clicked() {
                             state.veh_class.clear();
                         }
                         for cls in &veh_classes {
@@ -2080,16 +2110,16 @@ fn cheats_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspecto
             // Row 3: Spawn in Vehicle toggle + Spawn button
             ui.horizontal(|ui| {
                 vice_toggle(ui, &mut state.veh_spawn_inside);
-                ui.label(RichText::new("Spawn in vehicle").size(11.5).color(if state.veh_spawn_inside { TEXT } else { DIM }));
+                ui.label(RichText::new("生成并坐进载具").size(11.5).color(if state.veh_spawn_inside { TEXT } else { DIM }));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let can_spawn = spawn_ok && state.veh_selected_hash != 0;
-                    if chip_button(ui, "Spawn Vehicle", can_spawn, can_spawn).clicked() {
+                    if chip_button(ui, "生成载具", can_spawn, can_spawn).clicked() {
                         super::feed::request_cheat(Cheat::SpawnVehicle {
                             hash: state.veh_selected_hash,
                             warp_in: state.veh_spawn_inside,
                         });
                     }
-                    if chip_button(ui, "↻", false, allowed_of(Cheat::RefreshCatalogs).is_ok()).on_hover_text("Refresh live catalogs").clicked() {
+                    if chip_button(ui, "↻", false, allowed_of(Cheat::RefreshCatalogs).is_ok()).on_hover_text("刷新实时目录").clicked() {
                         super::feed::request_cheat(Cheat::RefreshCatalogs);
                     }
                 });
@@ -2103,8 +2133,8 @@ fn cheats_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspecto
         ui,
         state,
         "cheat.veh_god",
-        "Vehicle god mode",
-        Some(("Continuously repairs your active vehicle", DIM)),
+        "载具无敌",
+        Some(("持续修理当前载具", DIM)),
         None,
         vgod,
         |ui| {
@@ -2117,7 +2147,7 @@ fn cheats_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspecto
     );
     if vgod_active {
         *inspector = InspectorInfo {
-            title: "Vehicle God Mode".to_owned(),
+            title: "载具无敌".to_owned(),
             body: cheat_description(Cheat::VehicleGodMode(false)).to_owned(),
             reset_entry: None,
         };
@@ -2127,24 +2157,24 @@ fn cheats_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspecto
     let flip_ok = allowed_of(Cheat::FlipVehicle).is_ok();
     let warp_ok = allowed_of(Cheat::WarpIntoLastVehicle).is_ok();
     let del_ok = allowed_of(Cheat::DeleteVehicle).is_ok();
-    let vutil_active = glass_row(ui, state, "cheat.veh_utils", "Vehicle actions", None, None, false, |ui| {
-        if chip_button(ui, "Delete", false, del_ok).clicked() {
+    let vutil_active = glass_row(ui, state, "cheat.veh_utils", "载具操作", None, None, false, |ui| {
+        if chip_button(ui, "删除", false, del_ok).clicked() {
             super::feed::request_cheat(Cheat::DeleteVehicle);
         }
-        if chip_button(ui, "Enter Last", false, warp_ok).clicked() {
+        if chip_button(ui, "进入上一辆", false, warp_ok).clicked() {
             super::feed::request_cheat(Cheat::WarpIntoLastVehicle);
         }
-        if chip_button(ui, "Flip", false, flip_ok).clicked() {
+        if chip_button(ui, "翻正", false, flip_ok).clicked() {
             super::feed::request_cheat(Cheat::FlipVehicle);
         }
-        if chip_button(ui, "Repair", false, rep_ok).clicked() {
+        if chip_button(ui, "修理", false, rep_ok).clicked() {
             super::feed::request_cheat(Cheat::RepairVehicle);
         }
     });
     if vutil_active {
         *inspector = InspectorInfo {
-            title: "Vehicle Actions".to_owned(),
-            body: "Repair damage, flip an overturned car upright, jump back into your last spawned car, or delete it.".to_owned(),
+            title: "载具操作".to_owned(),
+            body: "修复损伤、把翻车的载具翻正、回到上一辆生成的载具，或把它删掉。".to_owned(),
             reset_entry: None,
         };
     }
@@ -2153,9 +2183,9 @@ fn cheats_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspecto
     // 3. Wardrobe — Live Clothing & Outfit Changer
     // ------------------------------------------------------------------------
     let wardrobe_title = if clothing_cat.character_label.is_empty() {
-        "Wardrobe · Live Clothing".to_owned()
+        "衣橱 · 实时服装".to_owned()
     } else {
-        format!("Wardrobe · {} ({} outfits · {} items)", clothing_cat.character_label, clothing_cat.outfits.len(), clothing_cat.items.len())
+        format!("衣橱 · {}（{} 套 · {} 件）", clothing_cat.character_label, clothing_cat.outfits.len(), clothing_cat.items.len())
     };
     section_label(ui, &wardrobe_title);
 
@@ -2173,14 +2203,14 @@ fn cheats_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspecto
 
             // Mode toggle: Outfits vs Individual Clothing Items
             ui.horizontal(|ui| {
-                if chip_button(ui, &format!("Outfits ({})", clothing_cat.outfits.len()), !state.wardrobe_mode_items, true).clicked() {
+                if chip_button(ui, &format!("套装（{}）", clothing_cat.outfits.len()), !state.wardrobe_mode_items, true).clicked() {
                     state.wardrobe_mode_items = false;
                 }
-                if chip_button(ui, &format!("Items ({})", clothing_cat.items.len()), state.wardrobe_mode_items, true).clicked() {
+                if chip_button(ui, &format!("单品（{}）", clothing_cat.items.len()), state.wardrobe_mode_items, true).clicked() {
                     state.wardrobe_mode_items = true;
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if chip_button(ui, "Refresh", false, allowed_of(Cheat::RefreshCatalogs).is_ok()).clicked() {
+                    if chip_button(ui, "刷新", false, allowed_of(Cheat::RefreshCatalogs).is_ok()).clicked() {
                         super::feed::request_cheat(Cheat::RefreshCatalogs);
                     }
                 });
@@ -2195,7 +2225,7 @@ fn cheats_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspecto
                 };
                 ui.add(
                     egui::TextEdit::singleline(&mut state.wardrobe_search)
-                        .hint_text(if state.wardrobe_mode_items { "Search clothing..." } else { "Search outfits..." })
+                        .hint_text(if state.wardrobe_mode_items { "搜索服装…" } else { "搜索套装…" })
                         .desired_width(search_w),
                 );
                 if state.wardrobe_mode_items {
@@ -2203,7 +2233,7 @@ fn cheats_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspecto
                         state.wardrobe_category.clear();
                     }
                     let cat_text = if state.wardrobe_category.is_empty() {
-                        "All categories"
+                        "全部类别"
                     } else {
                         state.wardrobe_category.as_str()
                     };
@@ -2211,7 +2241,7 @@ fn cheats_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspecto
                         .selected_text(RichText::new(cat_text).size(11.0).color(TEXT))
                         .width(136.0)
                         .show_ui(ui, |ui| {
-                            if ui.selectable_label(state.wardrobe_category.is_empty(), "All categories").clicked() {
+                            if ui.selectable_label(state.wardrobe_category.is_empty(), "全部类别").clicked() {
                                 state.wardrobe_category.clear();
                             }
                             for cat in &clothing_cat.categories {
@@ -2264,7 +2294,7 @@ fn cheats_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspecto
                         e.name.clone()
                     }
                 })
-                .unwrap_or_else(|| "Load into world & press Refresh".to_owned());
+                .unwrap_or_else(|| "进入游戏后点刷新".to_owned());
 
             // Live Dropdown (auto-equips when picked!)
             let combo_w = (ui.available_width() - 4.0).max(160.0);
@@ -2292,7 +2322,7 @@ fn cheats_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspecto
             // Live Prev / Next / Equip / Remove row
             ui.horizontal(|ui| {
                 let has_items = !list.is_empty();
-                if chip_button(ui, "‹ Prev", false, equip_ok && has_items).clicked()
+                if chip_button(ui, "‹ 上一页", false, equip_ok && has_items).clicked()
                     && let Some(pos) = cur_pos
                 {
                     let next_idx = if pos == 0 { list.len() - 1 } else { pos - 1 };
@@ -2300,7 +2330,7 @@ fn cheats_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspecto
                     *selected_hash = h;
                     super::feed::request_cheat(Cheat::EquipClothing { hash: h, is_outfit });
                 }
-                if chip_button(ui, "Next ›", false, equip_ok && has_items).clicked()
+                if chip_button(ui, "下一页 ›", false, equip_ok && has_items).clicked()
                     && let Some(pos) = cur_pos
                 {
                     let next_idx = (pos + 1) % list.len();
@@ -2310,10 +2340,10 @@ fn cheats_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspecto
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let h = *selected_hash;
-                    if chip_button(ui, "Equip", h != 0 && equip_ok, h != 0 && equip_ok).clicked() {
+                    if chip_button(ui, "穿上", h != 0 && equip_ok, h != 0 && equip_ok).clicked() {
                         super::feed::request_cheat(Cheat::EquipClothing { hash: h, is_outfit });
                     }
-                    if chip_button(ui, "Remove", false, h != 0 && remove_ok).clicked() {
+                    if chip_button(ui, "移除", false, h != 0 && remove_ok).clicked() {
                         super::feed::request_cheat(Cheat::RemoveClothing { hash: h, is_outfit });
                     }
                 });
@@ -2323,7 +2353,7 @@ fn cheats_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspecto
     // ------------------------------------------------------------------------
     // 4. World, Weather Dropdown & Time
     // ------------------------------------------------------------------------
-    section_label(ui, "World · Weather & Time");
+    section_label(ui, "世界 · 天气与时间");
 
     let set_weather_ok = allowed_of(Cheat::SetWeather { index: 0, lock: false }).is_ok();
     let next_weather_ok = allowed_of(Cheat::NextWeather).is_ok();
@@ -2335,9 +2365,9 @@ fn cheats_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspecto
         .map(|w| w.name.clone())
         .unwrap_or_else(|| {
             if weather_cat.entries.is_empty() {
-                "Waiting for weather table...".to_owned()
+                "正在等待天气表…".to_owned()
             } else {
-                format!("Weather #{}", weather_cat.current_to)
+                format!("天气 #{}", weather_cat.current_to)
             }
         });
 
@@ -2346,12 +2376,12 @@ fn cheats_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspecto
         ui,
         state,
         "cheat.weather_dd",
-        "Weather",
-        Some((if weather_cat.locked { "Locked" } else { "Instant change" }, if weather_cat.locked { ROSE_TEXT } else { DIM })),
+        "天气",
+        Some((if weather_cat.locked { "已锁定" } else { "立即切换" }, if weather_cat.locked { ROSE_TEXT } else { DIM })),
         None,
         weather_cat.locked,
         |ui| {
-            if chip_button(ui, "Next", false, next_weather_ok).clicked() {
+            if chip_button(ui, "下一个", false, next_weather_ok).clicked() {
                 super::feed::request_cheat(Cheat::NextWeather);
             }
             egui::ComboBox::from_id_salt("cheat weather select")
@@ -2373,7 +2403,7 @@ fn cheats_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspecto
     );
     if weather_active {
         *inspector = InspectorInfo {
-            title: "Weather Control".to_owned(),
+            title: "天气控制".to_owned(),
             body: cheat_description(Cheat::SetWeather { index: 0, lock: false }).to_owned(),
             reset_entry: None,
         };
@@ -2383,8 +2413,8 @@ fn cheats_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspecto
         ui,
         state,
         "cheat.weather_lock",
-        "Lock weather",
-        Some(("Prevents dynamic weather transitions", DIM)),
+        "锁定天气",
+        Some(("阻止天气动态变化", DIM)),
         None,
         weather_lock,
         |ui| {
@@ -2401,8 +2431,8 @@ fn cheats_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspecto
     state.weather_lock = weather_lock;
     if lock_active {
         *inspector = InspectorInfo {
-            title: "Lock Weather".to_owned(),
-            body: "Locks the active weather so the game does not cycle away from your chosen preset.".to_owned(),
+            title: "锁定天气".to_owned(),
+            body: "锁定当前天气，游戏不会自行切换到别的天气。".to_owned(),
             reset_entry: None,
         };
     }
@@ -2413,8 +2443,8 @@ fn cheats_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspecto
         ui,
         state,
         "cheat.freeze_time",
-        "Freeze time",
-        Some(("Pauses the in-game clock", DIM)),
+        "冻结时间",
+        Some(("暂停游戏内时钟", DIM)),
         None,
         frozen,
         |ui| {
@@ -2427,7 +2457,7 @@ fn cheats_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspecto
     );
     if freeze_active {
         *inspector = InspectorInfo {
-            title: "Freeze Time".to_owned(),
+            title: "冻结时间".to_owned(),
             body: cheat_description(Cheat::FreezeTime(false)).to_owned(),
             reset_entry: None,
         };
@@ -2436,7 +2466,7 @@ fn cheats_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspecto
     let time_ok = allowed_of(Cheat::SetHour(0)).is_ok();
     let mut clock_hour = state.clock_hour;
     let mut clock_minute = state.clock_minute;
-    let time_active = glass_row(ui, state, "cheat.time", "Time presets", None, None, false, |ui| {
+    let time_active = glass_row(ui, state, "cheat.time", "时间预设", None, None, false, |ui| {
         for (hour, text) in CHEAT_HOURS.into_iter().rev() {
             if chip_button(ui, text, false, time_ok).clicked() {
                 clock_hour = hour;
@@ -2447,13 +2477,13 @@ fn cheats_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspecto
     });
     if time_active {
         *inspector = InspectorInfo {
-            title: "Time of Day".to_owned(),
+            title: "一天中的时间".to_owned(),
             body: cheat_description(Cheat::SetHour(0)).to_owned(),
             reset_entry: None,
         };
     }
 
-    let exact_time_label = format!("Custom clock  {:02}:{:02}", clock_hour, clock_minute);
+    let exact_time_label = format!("自定义时钟  {:02}:{:02}", clock_hour, clock_minute);
     let exact_time_active = glass_row(
         ui,
         state,
@@ -2463,7 +2493,7 @@ fn cheats_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspecto
         None,
         false,
         |ui| {
-            if chip_button(ui, "Set", false, time_ok).clicked() {
+            if chip_button(ui, "设定", false, time_ok).clicked() {
                 super::feed::request_cheat(Cheat::SetTime {
                     hour: clock_hour,
                     minute: clock_minute,
@@ -2479,8 +2509,8 @@ fn cheats_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspecto
     state.clock_minute = clock_minute;
     if exact_time_active {
         *inspector = InspectorInfo {
-            title: "Custom Clock".to_owned(),
-            body: "Drag to choose any hour (00:00–23:00) and press Set to jump immediately.".to_owned(),
+            title: "自定义时钟".to_owned(),
+            body: "拖动选择任意整点（00:00–23:00），再点「设定」立刻跳过去。".to_owned(),
             reset_entry: None,
         };
     }
@@ -2492,7 +2522,7 @@ fn cheats_tab(ui: &mut egui::Ui, state: &mut MenuState, inspector: &mut Inspecto
 
 fn dev_tab(ui: &mut egui::Ui, stats: &Stats, actions: &mut Vec<Action>, state: &mut MenuState, inspector: &mut InspectorInfo) {
     // 1. Live Telemetry
-    egui::CollapsingHeader::new(RichText::new("LIVE TELEMETRY & MEMORY").size(10.5).strong().color(ROSE_TEXT))
+    egui::CollapsingHeader::new(RichText::new("实时遥测与内存").size(10.5).strong().color(ROSE_TEXT))
         .default_open(true)
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 6.0;
@@ -2515,9 +2545,9 @@ fn dev_tab(ui: &mut egui::Ui, stats: &Stats, actions: &mut Vec<Action>, state: &
                 };
                 let (fps, _) = shown_rate(stats);
                 mini(ui, format!("{fps:.0}"), "FPS", fps_color(fps));
-                mini(ui, format!("{:.1}ms", stats.frame_ms), "FRAME", frame_color(stats.frame_ms as f32));
+                mini(ui, format!("{:.1}ms", stats.frame_ms), "帧", frame_color(stats.frame_ms as f32));
                 mini(ui, format!("{:.0}ms", stats.p90_ms), "P90", frame_color(stats.p90_ms as f32));
-                mini(ui, format!("{:.0}", stats.low1_fps), "1% LOW", fps_color(stats.low1_fps));
+                mini(ui, format!("{:.0}", stats.low1_fps), "1% 最低", fps_color(stats.low1_fps));
             });
 
             graph(ui, stats, ui.available_width(), 54.0, true, true);
@@ -2551,8 +2581,8 @@ fn dev_tab(ui: &mut egui::Ui, stats: &Stats, actions: &mut Vec<Action>, state: &
                     );
                     ui.label(RichText::new(capacity).size(10.0).color(FAINT));
                     hairline(ui);
-                    kv(ui, "System RAM", format!("{:.1} / {:.1} GiB", gib(stats.ram_used), gib(stats.ram_total)), TEXT);
-                    kv(ui, "Commit", format!("{:.1} GiB (sys {:.1}/{:.1})", gib(stats.commit), gib(stats.commit_used), gib(stats.commit_total)), DIM);
+                    kv(ui, "系统内存", format!("{:.1} / {:.1} GiB", gib(stats.ram_used), gib(stats.ram_total)), TEXT);
+                    kv(ui, "提交内存", format!("{:.1} GiB (sys {:.1}/{:.1})", gib(stats.commit), gib(stats.commit_used), gib(stats.commit_total)), DIM);
                 });
 
             // Pipeline, Translators & CPU cores
@@ -2563,26 +2593,26 @@ fn dev_tab(ui: &mut egui::Ui, stats: &Stats, actions: &mut Vec<Action>, state: &
                 .inner_margin(Margin::symmetric(10, 7))
                 .show(ui, |ui| {
                     ui.set_width((ui.available_width() - 2.0).max(160.0));
-                    kv(ui, "GPU / Submit", format!("{:.1} / {:.1} ms", stats.card_ms, stats.submit_ms), TEXT);
-                    kv(ui, "Copies / Textures", format!("{:.1} / {:.1} ms", stats.copies_ms, stats.textures_ms), DIM);
+                    kv(ui, "GPU / 提交", format!("{:.1} / {:.1} ms", stats.card_ms, stats.submit_ms), TEXT);
+                    kv(ui, "拷贝 / 纹理", format!("{:.1} / {:.1} ms", stats.copies_ms, stats.textures_ms), DIM);
                     if let Some(t) = stats.translators {
-                        kv(ui, "Translators", format!("{:.0} calls ({:.1} ms)", t.calls, t.ms), TEXT);
-                        kv(ui, "Command lists", format!("{:.1} · {:.2} abandoned", t.lists, t.abandoned), DIM);
+                        kv(ui, "翻译线程", format!("{:.0} calls ({:.1} ms)", t.calls, t.ms), TEXT);
+                        kv(ui, "命令列表", format!("{:.1} · {:.2} abandoned", t.lists, t.abandoned), DIM);
                         kv(
                             ui,
-                            "Late lists",
+                            "迟到列表",
                             format!("{:.1} ({:.1} ms · max {:.1} ms)", t.late_lists, t.late_ms, t.latest_ms),
                             if t.late_lists >= 1.0 { AMBER } else { DIM },
                         );
                     }
                     let [made, loaded, early] = stats.pipelines;
-                    kv(ui, "Pipelines", format!("{loaded} cached · {made} new · {early} early"), TEXT);
-                    kv(ui, "Shader cache", format!("{} hits · {} misses", stats.shader_cache.0, stats.shader_cache.1), DIM);
+                    kv(ui, "管线", format!("{loaded} cached · {made} new · {early} early"), TEXT);
+                    kv(ui, "着色器缓存", format!("{} hits · {} misses", stats.shader_cache.0, stats.shader_cache.1), DIM);
                     let q = stats.texture_queue;
-                    kv(ui, "Tex queue", format!("{} due · {} wait · {} partial", q[1], q[2], q[3]), if q[2] > 0 { AMBER } else { DIM });
+                    kv(ui, "纹理队列", format!("{} due · {} wait · {} partial", q[1], q[2], q[3]), if q[2] > 0 { AMBER } else { DIM });
                     if !stats.cores_pct.is_empty() {
                         ui.add_space(2.0);
-                        kv(ui, "CPU load", format!("{:.0}%", stats.cpu_pct), share_color(f64::from(stats.cpu_pct), 80.0, 95.0));
+                        kv(ui, "CPU 负载", format!("{:.0}%", stats.cpu_pct), share_color(f64::from(stats.cpu_pct), 80.0, 95.0));
                         let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 18.0), Sense::hover());
                         let painter = ui.painter_at(rect);
                         let n = stats.cores_pct.len().max(1);
@@ -2621,25 +2651,25 @@ fn dev_tab(ui: &mut egui::Ui, stats: &Stats, actions: &mut Vec<Action>, state: &
 
     // 2. Diagnostic Tools
     ui.add_space(4.0);
-    egui::CollapsingHeader::new(RichText::new("DIAGNOSTIC TOOLS").size(10.5).strong().color(ROSE_TEXT))
+    egui::CollapsingHeader::new(RichText::new("诊断工具").size(10.5).strong().color(ROSE_TEXT))
         .default_open(true)
         .show(ui, |ui| {
             let record_enabled = std::env::var_os("VICTORY_RECORD").is_some_and(|v| !v.is_empty());
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(6.0, 5.0);
                 for (label, act, enabled) in [
-                    ("Dump Counters", Action::DumpCounters, true),
-                    ("Log VRAM", Action::LogVideoMemory, true),
-                    ("Save Pipelines", Action::SavePipelines, true),
+                    ("导出计数器", Action::DumpCounters, true),
+                    ("记录显存", Action::LogVideoMemory, true),
+                    ("保存管线库", Action::SavePipelines, true),
                 ] {
                     if chip_button(ui, label, false, enabled).clicked() {
                         actions.push(act);
-                        state.note = Some((format!("{label} — written to log."), stats.now));
+                        state.note = Some((format!("{label} — 已写入日志。"), stats.now));
                     }
                 }
-                if cfg!(feature = "diagnostics") && chip_button(ui, "Record Frame", false, record_enabled).clicked() {
+                if cfg!(feature = "diagnostics") && chip_button(ui, "抓取一帧", false, record_enabled).clicked() {
                     actions.push(Action::Record);
-                    state.note = Some(("Frame capture queued.".to_owned(), stats.now));
+                    state.note = Some(("已排队抓帧。".to_owned(), stats.now));
                 }
             });
             if let Some((text, at)) = &state.note
@@ -2652,18 +2682,18 @@ fn dev_tab(ui: &mut egui::Ui, stats: &Stats, actions: &mut Vec<Action>, state: &
 
     // 3. Runtime Plumbing (moved out of player UI)
     ui.add_space(4.0);
-    egui::CollapsingHeader::new(RichText::new("STREAMING & PIPELINE PLUMBING").size(10.5).strong().color(ROSE_TEXT))
+    egui::CollapsingHeader::new(RichText::new("流送与管线管线").size(10.5).strong().color(ROSE_TEXT))
         .default_open(false)
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 4.0;
-            for e in crate::live::entries().iter().filter(|e| matches!(e.group, "Textures" | "Pipelines")) {
+            for e in crate::live::entries().iter().filter(|e| matches!(e.group, "纹理" | "管线")) {
                 entry_row(ui, state, e, None, inspector);
             }
         });
 
     // 4. Advanced Lighting Stand-in Internals (17 controls tucked cleanly here)
     ui.add_space(4.0);
-    egui::CollapsingHeader::new(RichText::new("LIGHTING STAND-IN INTERNALS (17)").size(10.5).strong().color(ROSE_TEXT))
+    egui::CollapsingHeader::new(RichText::new("光照替代内部参数（17）").size(10.5).strong().color(ROSE_TEXT))
         .default_open(false)
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 4.0;
@@ -2694,21 +2724,21 @@ fn dev_tab(ui: &mut egui::Ui, stats: &Stats, actions: &mut Vec<Action>, state: &
     let env = crate::live::environment();
     ui.add_space(4.0);
     egui::CollapsingHeader::new(
-        RichText::new(format!("LAUNCH ENVIRONMENT ({})", env.len())).size(10.5).strong().color(ROSE_TEXT),
+        RichText::new(format!("启动环境变量（{}）", env.len())).size(10.5).strong().color(ROSE_TEXT),
     )
     .default_open(false)
     .show(ui, |ui| {
         if env.is_empty() {
-            ui.label(RichText::new("No VICTORY_* launch variables set.").size(11.0).color(FAINT));
+            ui.label(RichText::new("没有设置任何 VICTORY_* 启动变量。").size(11.0).color(FAINT));
             return;
         }
         ui.horizontal(|ui| {
             ui.add(
                 egui::TextEdit::singleline(&mut state.env_filter)
-                    .hint_text("Filter VICTORY_* ...")
+                    .hint_text("筛选 VICTORY_* …")
                     .desired_width(220.0),
             );
-            if !state.env_filter.is_empty() && chip_button(ui, "Clear", false, true).clicked() {
+            if !state.env_filter.is_empty() && chip_button(ui, "清除", false, true).clicked() {
                 state.env_filter.clear();
             }
         });
@@ -2890,7 +2920,7 @@ pub(crate) fn menu(ctx: &egui::Context, stats: &Stats, state: &mut MenuState, am
                     ui.set_width((inner.width() - 22.0).max(160.0));
                     ui.set_min_height(inspector_h - 16.0);
                     if info.title.is_empty() {
-                        ui.label(RichText::new("Hover any setting for details · Q / E switch tabs").size(10.5).color(FAINT));
+                        ui.label(RichText::new("悬停任意设置查看说明 · Q / E 切换标签页").size(10.5).color(FAINT));
                     } else {
                         ui.horizontal(|ui| {
                             ui.label(RichText::new(info.title.to_ascii_uppercase()).size(10.0).strong().monospace().color(ROSE_TEXT));
@@ -2901,7 +2931,7 @@ pub(crate) fn menu(ctx: &egui::Context, stats: &Stats, state: &mut MenuState, am
                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                     if ui
                                         .add(
-                                            egui::Button::new(RichText::new("Reset").size(10.0).strong().color(TEXT))
+                                            egui::Button::new(RichText::new("重置").size(10.0).strong().color(TEXT))
                                                 .fill(GLASS_PANEL_HOVER)
                                                 .stroke(Stroke::new(1.0f32, BORDER_GLASS))
                                                 .corner_radius(2.0)
@@ -2926,7 +2956,7 @@ pub(crate) fn menu(ctx: &egui::Context, stats: &Stats, state: &mut MenuState, am
             rose_rule(&mut body_ui);
             body_ui.horizontal(|ui| {
                 let cap_badge = short_fps_cap_badge(crate::live::FRAME_INTERVAL_SET.get(), crate::live::FRAME_INTERVAL_MS.get());
-                ui.label(RichText::new(format!("{cap_badge} · F1/ESC close · Q/E tabs")).size(10.0).monospace().color(DIM));
+                ui.label(RichText::new(format!("{cap_badge} · F1/ESC 关闭 · Q/E 切换标签")).size(10.0).monospace().color(DIM));
 
                 if state.tab == Tab::Graphics {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -2934,7 +2964,7 @@ pub(crate) fn menu(ctx: &egui::Context, stats: &Stats, state: &mut MenuState, am
                         let settings = super::feed::title_settings();
                         let editable = settings.as_ref().is_some_and(|s| s.edit.is_ok());
                         let pending = state.title_edits.len();
-                        let apply_lbl = if pending > 0 { format!("Apply ({pending})") } else { "Apply".to_owned() };
+                        let apply_lbl = if pending > 0 { format!("应用（{pending}）") } else { "应用".to_owned() };
                         let apply_clicked = chip_button(ui, &apply_lbl, pending > 0, editable).clicked() || (editable && pending > 0 && enter_pressed);
                         if apply_clicked {
                             let changes = if !state.title_edits.is_empty() {
@@ -2945,7 +2975,7 @@ pub(crate) fn menu(ctx: &egui::Context, stats: &Stats, state: &mut MenuState, am
                             super::feed::request_title_settings(changes);
                             super::feed::force_title_settings();
                         }
-                        if pending > 0 && chip_button(ui, "Revert", false, true).clicked() {
+                        if pending > 0 && chip_button(ui, "还原", false, true).clicked() {
                             state.title_edits.clear();
                         }
                     });
@@ -2996,38 +3026,38 @@ pub(crate) fn startup_step(s: &Startup) -> (String, Option<f32>) {
     let pipelines_total = s.pipelines_ready + s.making;
     if s.making > 16 || (s.making > 0 && s.compiled > 0) {
         let progress = (pipelines_total > 0).then(|| s.pipelines_ready as f32 / pipelines_total as f32);
-        return (format!("Compiling pipelines: {} left", s.making), progress);
+        return (format!("正在编译管线：还剩 {}", s.making), progress);
     }
     if s.shaders_per_s > 20.0 {
         let (hits, translated) = s.shaders;
         let progress = (s.early.1 > 0).then(|| (s.pipelines_ready as f32 / s.early.1 as f32).min(1.0));
         let text = if s.early.1 > 0 {
-            format!("Preparing shaders: {} ready ({translated} translated) · pipelines {} of {}", hits + translated, s.pipelines_ready.min(s.early.1), s.early.1)
+            format!("正在准备着色器：{} 就绪（已翻译 {translated}）· 管线 {} / {}", hits + translated, s.pipelines_ready.min(s.early.1), s.early.1)
         } else {
-            format!("Preparing shaders: {} ready ({translated} translated)", hits + translated)
+            format!("正在准备着色器：{} 就绪（已翻译 {translated}）", hits + translated)
         };
         return (text, progress);
     }
     if s.data_per_s > 1e6 {
-        return (format!("The game is loading its data: {:.0} MB read, {:.0} MB/s", mb(s.data as f64), mb(s.data_per_s)), None);
+        return (format!("游戏正在加载数据：已读 {:.0} MB，{:.0} MB/s", mb(s.data as f64), mb(s.data_per_s)), None);
     }
     if s.elapsed < 1.5 && s.draws == 0 && s.shaders == (0, 0) {
-        return ("Starting the GPU".to_owned(), None);
+        return ("正在启动 GPU".to_owned(), None);
     }
     if s.shaders == (0, 0) && s.pipelines_ready == 0 {
-        return ("Loading the pipeline cache".to_owned(), None);
+        return ("正在加载管线缓存".to_owned(), None);
     }
-    ("The game is starting".to_owned(), None)
+    ("游戏正在启动".to_owned(), None)
 }
 
 /// A line on the caches: warm, or a first start that takes long.
 pub(crate) fn startup_caches(s: &Startup) -> (&'static str, Color32) {
     if s.shaders.1 > 64 || s.compiled > 32 {
-        ("First start or a new translator: shaders and pipelines are being made, this can take a few minutes.", AMBER)
+        ("首次启动或换了翻译器：正在生成着色器与管线，可能要几分钟。", AMBER)
     } else if s.shaders.0 > 0 || s.pipelines_ready > 0 {
-        ("Caches warm: shaders and pipelines from earlier runs.", TEAL)
+        ("缓存已热：沿用之前运行的着色器与管线。", TEAL)
     } else {
-        ("Reading the caches.", DIM)
+        ("正在读取缓存。", DIM)
     }
 }
 
@@ -3082,7 +3112,7 @@ pub(crate) fn startup_card(ctx: &egui::Context, s: &Startup) {
                     let (hits, translated) = s.shaders;
                     ui.label(
                         RichText::new(format!(
-                            "shaders {} · pipelines {} ready · data {:.1} GB read",
+                            "着色器 {} · 管线 {} 就绪 · 已读数据 {:.1} GB",
                             hits + translated,
                             s.pipelines_ready,
                             s.data as f64 / 1e9
@@ -3165,9 +3195,9 @@ pub(crate) mod tests {
     #[test]
     fn the_start_says_its_step() {
         let mut s = Startup { elapsed: 0.5, ..Default::default() };
-        assert_eq!(startup_step(&s), ("Starting the GPU".to_owned(), None));
+        assert_eq!(startup_step(&s), ("正在启动 GPU".to_owned(), None));
         s.elapsed = 3.0;
-        assert_eq!(startup_step(&s).0, "Loading the pipeline cache");
+        assert_eq!(startup_step(&s).0, "正在加载管线缓存");
         s.shaders = (900, 4);
         s.shaders_per_s = 500.0;
         s.early = (3000, 4000);
@@ -3190,16 +3220,16 @@ pub(crate) mod tests {
 
     #[test]
     fn levels_are_named() {
-        assert_eq!(knob_value("directionalShadowQuality", 3), "4096 px cascades");
-        assert_eq!(knob_value("taa", 0), "Off (no TAA, no jitter)");
+        assert_eq!(knob_value("directionalShadowQuality", 3), "4096 px 级联");
+        assert_eq!(knob_value("taa", 0), "关闭（无 TAA、无抖动）");
         assert_eq!(knob_short_value("taa", 1), "TAA");
-        assert_eq!(knob_short_value("taa", 2), "TAA High");
-        assert_eq!(knob_label("taa"), "Anti-aliasing");
+        assert_eq!(knob_short_value("taa", 2), "TAA 高");
+        assert_eq!(knob_label("taa"), "抗锯齿");
         let taa = TitleKnob { name: "taa", value: 1, start: 1, max: 2 };
         assert_eq!(knob_choices(&taa), 0..=2);
         assert_eq!(knob_value("treeQuality", 2), "Level 2");
-        assert_eq!(knob_short_value("treeQuality", 2), "High");
-        assert_eq!(knob_label("imposterQuality"), "Far trees");
+        assert_eq!(knob_short_value("treeQuality", 2), "高");
+        assert_eq!(knob_label("imposterQuality"), "远景树木");
         let k = TitleKnob { name: "treeQuality", value: 5, start: 0, max: 7 };
         assert_eq!(knob_choices(&k), 0..=5);
         let k = TitleKnob { name: "treeQuality", value: 0, start: 1, max: 7 };
@@ -3208,8 +3238,8 @@ pub(crate) mod tests {
 
     #[test]
     fn fps_cap_labels_match_presets() {
-        assert_eq!(current_fps_cap_label(false, 33.333), "Game Default (30 FPS)");
-        assert_eq!(current_fps_cap_label(true, 0.0), "Uncapped");
+        assert_eq!(current_fps_cap_label(false, 33.333), "游戏默认（30 FPS）");
+        assert_eq!(current_fps_cap_label(true, 0.0), "不限制");
         assert_eq!(current_fps_cap_label(true, 16.667), "60 FPS  (16.7 ms)");
         assert_eq!(current_fps_cap_label(true, 33.333), "30 FPS  (33.3 ms)");
         assert_eq!(current_fps_cap_label(true, 10.0), "100 FPS  (10.0 ms)");

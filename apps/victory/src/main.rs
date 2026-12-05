@@ -79,7 +79,7 @@ mod agility {
 #[command(
     name = "victory",
     version,
-    about = "Run an Xbox Series title natively on Windows"
+    about = "在 Windows 上原生运行 Xbox Series 游戏"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -89,188 +89,178 @@ struct Cli {
 #[derive(Subcommand)]
 #[allow(clippy::large_enum_variant)]
 enum Command {
-    /// Summarise one PE image: headers, sections, imports, TLS, build id.
+    /// 汇总单个 PE 映像：头部、节区、导入表、TLS、构建 ID。
     Inspect {
         file: PathBuf,
-        /// List every imported function.
+        /// 列出所有导入函数。
         #[arg(long)]
         imports: bool,
-        /// List every exported function.
+        /// 列出所有导出函数。
         #[arg(long)]
         exports: bool,
     },
-    /// Aggregate the imports of every PE image under the given paths and
-    /// show which ones our runtime covers. Defaults to the configured
-    /// game and test-title directories.
+    /// 汇总给定路径下所有 PE 映像的导入，并显示我们的运行时覆盖了哪些。
+    /// 默认使用配置好的游戏目录与测试标题目录。
     Census {
         paths: Vec<PathBuf>,
-        /// Do not count host pass-through as covered.
+        /// 不把主机直通（pass-through）算作已覆盖。
         #[arg(long)]
         strict: bool,
-        /// List every missing `dll!function`, most used first.
+        /// 列出所有缺失的 `dll!function`，按使用次数从多到少。
         #[arg(long)]
         missing: bool,
     },
-    /// List the `dll!export` pairs an import library describes.
+    /// 列出导入库描述的 `dll!export` 对。
     LibExports {
         lib: PathBuf,
-        /// List every export, not just per-DLL counts.
+        /// 列出每个导出，而不只是各 DLL 的数量。
         #[arg(long)]
         list: bool,
     },
-    /// Find shader containers in files or directories (also inside engine
-    /// archives, if uncompressed) and report their layout.
+    /// 在文件或目录中查找着色器容器（未压缩的引擎归档内部也会查找），
+    /// 并报告它们的布局。
     ShaderInfo {
         paths: Vec<PathBuf>,
-        /// Print one line per container found and show why paths were skipped.
+        /// 每找到一个容器打印一行，并说明跳过了哪些路径及原因。
         #[arg(short, long)]
         verbose: bool,
-        /// Also list the decoded native instructions (implies --verbose).
+        /// 同时列出解码后的原生指令（隐含 --verbose）。
         #[arg(long)]
         disasm: bool,
-        /// Count every opcode use by signature (encoding form, operand
-        /// kinds, modifiers: `victory_shader::gfx10::signature`) into this
-        /// file, tab-separated: uses, programs, an example program
-        /// (hash and stage), signature; most used first.
+        /// 按签名统计每个指令的使用次数（编码形式、操作数类型、修饰符：
+        /// `victory_shader::gfx10::signature`），写入该文件，制表符分隔：
+        /// 次数、程序数、一个示例程序（哈希与阶段）、签名；用得最多的在前。
         #[arg(long)]
         ops: Option<PathBuf>,
     },
-    /// Run every shader found (containers, SGD5 files) through the
-    /// translator and report what it cannot handle yet.
+    /// 把找到的每个着色器（容器、SGD5 文件）都过一遍翻译器，
+    /// 并报告它目前还不能处理的部分。
     ///
-    /// VICTORY_HOST_WAVE overrides the host wave width, including with --warm.
-    /// VICTORY_HOST_MAX_WAVE is a compatibility alias. When both values are
-    /// valid, VICTORY_HOST_WAVE takes precedence. Zero means unknown width.
-    /// For ordinary translation, VICTORY_HOST_RDNA=1 selects RDNA float settings.
+    /// VICTORY_HOST_WAVE 覆盖主机 wave 宽度，--warm 时同样生效。
+    /// VICTORY_HOST_MAX_WAVE 是兼容别名。两个值都有效时 VICTORY_HOST_WAVE 优先。
+    /// 0 表示宽度未知。普通翻译时 VICTORY_HOST_RDNA=1 选择 RDNA 浮点设置。
     Translate {
         paths: Vec<PathBuf>,
-        /// Check emitted DXIL with dxil.dll's validator (`VICTORY_DXIL`,
-        /// else the newest Windows SDK's).
+        /// 用 dxil.dll 的校验器检查生成的 DXIL（`VICTORY_DXIL`，否则用最新
+        /// Windows SDK 里的）。
         #[arg(long)]
         validate: bool,
-        /// Also create a host D3D12 pipeline for each emitted shader.
+        /// 为每个生成的着色器也创建一条主机 D3D12 管线。
         #[arg(long)]
         pipelines: bool,
-        /// Print one line per program and outcome.
+        /// 每个程序及结果打印一行。
         #[arg(long)]
         list: bool,
-        /// Worker threads (default: every logical core).
+        /// 工作线程数（默认：所有逻辑核心）。
         #[arg(long, value_parser = parse_jobs)]
         jobs: Option<usize>,
-        /// Warm the run's shader cache: a file of shader hashes (the 16
-        /// hex digits a run's log names a shader by, anywhere in a line);
-        /// the containers with those hashes are translated into the
-        /// cache and nothing else is done. Set `VICTORY_HOST_WAVE` and
-        /// `VICTORY_VIEW_LIMIT` to what the run's log says of the host.
+        /// 预热本轮的着色器缓存：一个装着着色器哈希的文件（运行日志里给
+        /// 着色器命名的那 16 位十六进制，出现在一行任意位置即可）；含这些哈希
+        /// 的容器会被翻译进缓存，其余什么都不做。把 `VICTORY_HOST_WAVE` 与
+        /// `VICTORY_VIEW_LIMIT` 设成运行日志里说的主机值。
         #[arg(long)]
         warm: Option<PathBuf>,
     },
-    /// Translate every shader found (as `translate` finds them) into the
-    /// shader cache, so that no run has to: a few minutes, once per version
-    /// of the translator. Translations an earlier build of the same version
-    /// cached are made again, and those that came out different counted.
-    /// In diagnostics builds, VICTORY_LOG=debug shows skipped paths.
+    /// 把找到的每个着色器（查找方式同 `translate`）都翻译进着色器缓存，
+    /// 这样运行时就不必再翻译：几分钟，每个翻译器版本一次。同版本较早构建
+    /// 缓存过的翻译会重新做一遍，结果不同的会被计数。
+    /// 在诊断构建中，VICTORY_LOG=debug 会显示被跳过的路径。
     Shaders {
         paths: Vec<PathBuf>,
-        /// Worker threads (default: every logical core).
+        /// 工作线程数（默认：所有逻辑核心）。
         #[arg(long, value_parser = parse_jobs)]
         jobs: Option<usize>,
-        /// Also write every shader that does not translate to this file,
-        /// one line each: hash, where it was found, why.
+        /// 把每个无法翻译的着色器写入该文件，每行一个：哈希、在哪里找到、原因。
         #[arg(long)]
         list: Option<PathBuf>,
-        /// Emit machine-readable `PROGRESS` lines for the launcher UI.
+        /// 为启动器界面输出机器可读的 `PROGRESS` 行。
         #[arg(long, hide = true)]
         progress: bool,
     },
-    /// Make the host pipelines of every pipeline the title ever created
-    /// (runs with `VICTORY_PIPELINE_BOOK=1` write them down), so that the
-    /// driver's cache on disk has them before a run needs one: once per change
-    /// of the translator or the driver. Goes on where it was stopped.
+    /// 为游戏创建过的每条管线预先生成主机管线（带 `VICTORY_PIPELINE_BOOK=1`
+    /// 的运行会记录它们），这样在运行时需要之前，驱动磁盘缓存里就已经有了：
+    /// 每次翻译器或驱动变化后做一次。中断后会接着做。
     ///
-    /// Pipelines that crash or hang the compiler are listed in `warm-bad.txt`
-    /// with the current fingerprint and retried automatically after a driver
-    /// or translator change. Set `VICTORY_WARM_BAD=0` to ignore `warm-bad.txt`
-    /// for this invocation.
+    /// 让编译器崩溃或卡住的管线会连同当前指纹记录到 `warm-bad.txt`，在驱动
+    /// 或翻译器变化后自动重试。把 `VICTORY_WARM_BAD=0` 设为 0 可在本次调用中
+    /// 忽略 `warm-bad.txt`。
     #[cfg(windows)]
     Warm {
-        /// Pipelines made at once (default: two thirds of the logical cores),
-        /// on threads of at most 8 processes: AMD's driver keeps what only 10
-        /// processes of one executable compile at a time where the runs read
-        /// it (`VICTORY_WARM_PROCESSES` sets the processes).
+        /// 同时生成的管线数（默认：逻辑核心数的三分之二），每个线程最多
+        /// 8 个进程：AMD 驱动只保留同一可执行文件同时编译的 10 个进程的结果，
+        /// 供运行读取（`VICTORY_WARM_PROCESSES` 设置进程数）。
         #[arg(long, value_parser = parse_jobs)]
         jobs: Option<usize>,
-        /// At most this many pipelines.
+        /// 最多处理这么多管线。
         #[arg(long)]
         limit: Option<usize>,
-        /// Retry pipelines already made or listed in `warm-bad.txt` too.
+        /// 已生成或已列在 `warm-bad.txt` 里的管线也重试。
         #[arg(long)]
         again: bool,
-        /// Only the pipelines earlier runs drew with.
+        /// 只处理以往运行实际用过的管线。
         #[arg(long)]
         used: bool,
-        /// (What the processes it starts are given.)
+        /// （传给所启动进程的内容。）
         #[arg(long, hide = true)]
         these: Option<String>,
-        /// (Persistent batch worker reading pipeline indices from stdin.)
+        /// （常驻批处理工作进程，从标准输入读取管线索引。）
         #[arg(long, hide = true)]
         worker: bool,
-        /// (Persist warmed PSOs into the host pipeline library on worker exit.)
+        /// （工作进程退出时把预热好的 PSO 写入主机管线库。）
         #[arg(long, hide = true)]
         save_library: bool,
-        /// (Threads such a process makes them on.)
+        /// （该进程生成管线所用的线程数。）
         #[arg(long, hide = true, default_value_t = 1)]
         threads: usize,
-        /// Report shader & pipeline cache freshness and exit.
+        /// 报告着色器与管线缓存的新鲜度后退出。
         #[arg(long, hide = true)]
         check: bool,
-        /// Emit machine-readable `PROGRESS` lines for the launcher UI.
+        /// 为启动器界面输出机器可读的 `PROGRESS` 行。
         #[arg(long, hide = true)]
         progress: bool,
     },
-    /// Prepare, map and bind a title executable; with --execute, run it.
+    /// 准备、映射并绑定游戏可执行文件；加 --execute 则直接运行。
     Run {
         exe: PathBuf,
-        /// What unimplemented imports do when called.
+        /// 未实现的导入被调用时的行为。
         #[arg(long, value_enum, default_value_t = Unimplemented::Trap)]
         unimplemented: Unimplemented,
-        /// Disable host pass-through (everything must be implemented by us).
+        /// 关闭主机直通（一切都必须由我们实现）。
         #[arg(long)]
         strict: bool,
-        /// Actually start the title. Without it, stop after binding.
+        /// 真正启动游戏。不加则只做绑定就停。
         #[arg(long)]
         execute: bool,
-        /// The console model the title sees (device type, memory).
+        /// 游戏看到的机型（设备类型、内存）。
         #[arg(long, value_enum, default_value_t = Console::SeriesX)]
         console: Console,
-        /// Arguments for the title, after `--` (it reads the whole command
-        /// line; a title that relaunches itself passes some).
+        /// 传给游戏的参数，放在 `--` 之后（游戏会读取整条命令行；自我重启的
+        /// 游戏会传一些参数）。
         #[arg(last = true)]
         title_args: Vec<String>,
     },
-    /// Run a captured frame's GPU work again (diagnostics builds; see
-    /// docs/replay.md).
+    /// 重新执行某一帧捕获到的 GPU 工作（诊断构建；见 docs/replay.md）。
     #[cfg(all(windows, feature = "diagnostics"))]
     Replay(replay::Replay),
-    /// Inflate every entry stream of one of the title's RPF9 archives (names
-    /// are not known: streams are listed by offset) into a folder of yours.
+    /// 把游戏某个 RPF9 归档中的每个条目流解包到你的文件夹（名字未知：
+    /// 流按偏移列出）。
     RpfScan {
         archive: PathBuf,
-        /// Folder for index.txt, labels.tsv and the streams written.
+        /// 存放 index.txt、labels.tsv 与解出的流的文件夹。
         #[arg(long)]
         out: PathBuf,
-        /// Write the streams holding this text, or this `0x`-prefixed
-        /// little-endian u32 (a label or name hash); repeatable.
+        /// 写出含该文本的流，或含该 `0x` 前缀小端 u32（标签或名称哈希）的流；
+        /// 可重复指定。
         #[arg(long)]
         find: Vec<String>,
-        /// Write every stream.
+        /// 写出所有流。
         #[arg(long)]
         all: bool,
-        /// List the labels of every text database found (hash, string).
+        /// 列出找到的每个文本数据库的标签（哈希、字符串）。
         #[arg(long)]
         labels: bool,
     },
-    /// Show the resolved configuration and check it.
+    /// 显示解析后的配置并检查。
     Config,
 }
 
@@ -290,7 +280,7 @@ fn parse_jobs(value: &str) -> Result<usize, &'static str> {
     value
         .parse::<NonZeroUsize>()
         .map(NonZeroUsize::get)
-        .map_err(|_| "expected a worker count of 1 or more")
+        .map_err(|_| "工作线程数必须为 1 或更大")
 }
 
 fn main() -> Result<()> {
@@ -386,20 +376,20 @@ fn show_config() -> Result<()> {
     let cfg = victory_core::Config::load()?;
     let status = |p: &Option<PathBuf>| match p {
         Some(p) if p.exists() => format!("{}", p.display()),
-        Some(p) => format!("{}  (does not exist)", p.display()),
-        None => "(not set)".to_owned(),
+        Some(p) => format!("{}  （不存在）", p.display()),
+        None => "（未设置）".to_owned(),
     };
     println!(
-        "config file : {}",
+        "配置文件 : {}",
         cfg.source
             .as_ref()
-            .map_or("(none)".into(), |p| p.display().to_string())
+            .map_or("（无）".into(), |p| p.display().to_string())
     );
-    println!("game_dir    : {}", status(&cfg.game_dir));
-    println!("cache_dir   : {}", cfg.cache_dir.display());
-    println!("data_dir    : {}", cfg.data_dir.display());
+    println!("游戏目录 : {}", status(&cfg.game_dir));
+    println!("缓存目录 : {}", cfg.cache_dir.display());
+    println!("数据目录 : {}", cfg.data_dir.display());
     for t in &cfg.test_titles {
-        println!("test_title  : {}", status(&Some(t.clone())));
+        println!("测试标题 : {}", status(&Some(t.clone())));
     }
     check_policy(
         cfg.game_dir
@@ -415,11 +405,11 @@ fn check_policy<'a>(paths: impl IntoIterator<Item = &'a PathBuf>) -> Result<()> 
     let mut violations = 0;
     for p in paths {
         if let Err(e) = victory_core::ensure_outside_repo(p) {
-            eprintln!("POLICY VIOLATION: {e}");
+            eprintln!("违反仓库规则：{e}");
             violations += 1;
         }
     }
-    anyhow::ensure!(violations == 0, "{violations} policy violation(s)");
+    anyhow::ensure!(violations == 0, "{violations} 处违反仓库规则");
     Ok(())
 }
 
@@ -432,7 +422,7 @@ pub(crate) fn default_paths(paths: Vec<PathBuf>) -> Result<Vec<PathBuf>> {
     let all: Vec<PathBuf> = cfg.game_dir.into_iter().chain(cfg.test_titles).collect();
     anyhow::ensure!(
         !all.is_empty(),
-        "no paths given and none configured (see victory.example.toml)"
+        "没有给出路径，也没有配置路径（见 victory.example.toml）"
     );
     Ok(all)
 }

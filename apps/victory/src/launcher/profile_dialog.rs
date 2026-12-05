@@ -59,7 +59,7 @@ fn try_submit(hwnd: HWND) {
             Err(e) => Err(e),
             Ok(clean) => {
                 if state.existing.iter().any(|p| p.eq_ignore_ascii_case(&clean)) {
-                    Err(format!("A profile named \"{clean}\" already exists."))
+                    Err(format!("已存在名为「{clean}」的存档方案。"))
                 } else {
                     Ok((clean, state.show_copy))
                 }
@@ -84,7 +84,7 @@ fn try_submit(hwnd: HWND) {
         Err(msg) => {
             // SAFETY: NUL-terminated warning message over our modal dialog.
             unsafe {
-                MessageBoxW(hwnd, wide(&msg).as_ptr(), wide("Save Profile").as_ptr(), MB_OK | MB_ICONWARNING);
+                MessageBoxW(hwnd, wide(&msg).as_ptr(), wide("存档方案").as_ptr(), MB_OK | MB_ICONWARNING);
                 SetFocus(GetDlgItem(hwnd, ID_EDIT));
             }
         }
@@ -211,8 +211,8 @@ pub(super) fn prompt(
             return None;
         }
 
-        let font = CreateFontW(-15, 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, wide("Segoe UI").as_ptr());
-        let font_bold = CreateFontW(-14, 0, 0, 0, 600, 0, 0, 0, 1, 0, 0, 5, 0, wide("Segoe UI").as_ptr());
+        let font = CreateFontW(-15, 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, wide(super::window::ui_font()).as_ptr());
+        let font_bold = CreateFontW(-14, 0, 0, 0, 600, 0, 0, 0, 1, 0, 0, 5, 0, wide(super::window::ui_font()).as_ptr());
 
         let lbl = CreateWindowExW(
             0,
@@ -246,7 +246,7 @@ pub(super) fn prompt(
         );
         SendMessageW(edit, WM_SETFONT, font as usize, 1);
         SendMessageW(edit, EM_SETLIMITTEXT, victory_hle::profiles::MAX_NAME_LEN, 0);
-        SendMessageW(edit, EM_SETCUEBANNER, 1, wide("e.g. Testing, Story, Modded").as_ptr() as isize);
+        SendMessageW(edit, EM_SETCUEBANNER, 1, wide("例如：测试、剧情、模组").as_ptr() as isize);
 
         let btn_y = if let Some(label) = copy_label {
             let chk = CreateWindowExW(
@@ -291,7 +291,7 @@ pub(super) fn prompt(
         let cancel_btn = CreateWindowExW(
             0,
             wide("BUTTON").as_ptr(),
-            wide("Cancel").as_ptr(),
+            wide("取消").as_ptr(),
             WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON as u32,
             w - 120,
             btn_y,
