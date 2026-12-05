@@ -1,0 +1,37 @@
+name: build-exe
+
+# 云编译：产出汉化版 victory.exe；打了 v* 标签时同时发布 Release 并附带 exe。
+on:
+  push:
+    branches: [zh-cn]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install pinned toolchain
+        run: rustup toolchain install
+      - name: Cache
+        uses: Swatinem/rust-cache@v2
+      - name: Build victory.exe
+        run: cargo build --locked --release -p victory
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: victory-zh-cn
+          path: target/release/victory.exe
+          if-no-files-found: error
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" target/release/victory.exe --title "ReVIctory ${{ github.ref_name }} 简体中文版" --notes "基于上游 v0.6.0 的启动器汉化版：界面、提示、对话框、CLI 帮助与 README 全部中文化。直接下载 victory.exe，放进游戏文件夹双击即可。"

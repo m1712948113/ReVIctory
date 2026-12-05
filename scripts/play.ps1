@@ -1,5 +1,5 @@
-# Starts the title with the settings this fork is played with (README.md, "How to run it").
-#   scripts\play.ps1 -Exe <path of your own copy's executable>
+# 用本分支游玩时的设置启动游戏（见 README.md 的「快速开始」）。
+#   scripts\play.ps1 -Exe <你自己游戏副本的可执行文件路径>
 # The frame rate is capped at 30 (VICTORY_FRAME_INTERVAL_MS=33.333; 0 uncaps); intro movies play (-SkipIntro / VICTORY_SKIP_BINK=intro skips the starting intro only).
 # -Fast, -Stream and -SoftPages (below) are on by default; -NoFast, -NoStream and -NoSoftPages leave one
 # out (-NoSoftPages: the streaming path of 2026-11-27 11:55), and -Safe leaves out all three unless named.
@@ -212,7 +212,7 @@ if (-not $Nvidia -and -not $NoNvidia) {
     } catch {}
 }
 if ($NoNvidia) { $Nvidia = $false }
-if (-not $Warm -and -not $Shaders -and -not $Exe) { Write-Host "-Exe <path of your own copy's executable> is needed (or -Warm, -Shaders)."; exit 1 }
+if (-not $Warm -and -not $Shaders -and -not $Exe) { Write-Host "需要一个 -Exe <你自己游戏副本的可执行文件路径>（或者 -Warm、-Shaders）。"; exit 1 }
 $settings = @{
     VICTORY_TEXTURE_NO_WAIT = '1'; VICTORY_RELAY_COPY = '1'
     VICTORY_AMBIENT = '0.8'
@@ -238,11 +238,11 @@ if ($PcQuality) {
     $settings.VICTORY_SMALL_CULL = '1.35'; $settings.VICTORY_LOD_SCALE = '0.85'
 }
 if ($Fsr3) {
-    if ($Fsr4K -and $Fsr4K -ne $Fsr3) { Write-Host "-Fsr3 ${Fsr3} and -Fsr4K ${Fsr4K}: give one profile."; exit 1 }
+    if ($Fsr4K -and $Fsr4K -ne $Fsr3) { Write-Host "-Fsr3 ${Fsr3} 和 -Fsr4K ${Fsr4K}：只能指定一个档位。"; exit 1 }
     $Fsr4K = $Fsr3; $FsrVersion = '3'
 }
 if ($Dlss) {
-    if ($Fsr4K -and $Fsr4K -ne $Dlss) { Write-Host "-Dlss ${Dlss} and -Fsr4K ${Fsr4K}: give one profile."; exit 1 }
+    if ($Fsr4K -and $Fsr4K -ne $Dlss) { Write-Host "-Dlss ${Dlss} 和 -Fsr4K ${Fsr4K}：只能指定一个档位。"; exit 1 }
     $Fsr4K = $Dlss
     $settings.VICTORY_DLSS = '1'
 } elseif ($DlssFrameGen) {
@@ -259,7 +259,7 @@ if ($DlssFrameGen) {
 } else {
     $settings.VICTORY_DLSS_FRAMEGEN = '0'
     if ($FrameGen) {
-        if (-not $Fsr4K) { Write-Host "-FrameGen needs -Fsr3 or -Fsr4K: frame generation takes the PC upscaler's depth and motion vectors."; exit 1 }
+        if (-not $Fsr4K) { Write-Host "-FrameGen 需要 -Fsr3 或 -Fsr4K：帧生成要用 PC 超分的深度与运动矢量。"; exit 1 }
         $settings.VICTORY_FSR_FRAMEGEN = '1'
     }
 }
@@ -334,13 +334,13 @@ if ($Nvidia) {
 if ($Log) {
     $name = 'play-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + $(if ($Cbv) { '-cbv' } elseif ($Fast) { '-fast' } else { '' }) + $(if ($SoftPages) { '-softpages' } else { '' }) + '.log'
     $settings.VICTORY_LOG_FILE = Join-Path $env:LOCALAPPDATA "revictory\logs\$name"
-    Write-Host "Log: $($settings.VICTORY_LOG_FILE)"
+    Write-Host "日志：$($settings.VICTORY_LOG_FILE)"
 }
 if ($StreamLog) {
     $dir = Join-Path $env:LOCALAPPDATA 'revictory\logs'
     New-Item -ItemType Directory -Force $dir | Out-Null
     $settings.VICTORY_DSTORAGE_LOG = Join-Path $dir ('stream-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')
-    Write-Host "Streaming log: $($settings.VICTORY_DSTORAGE_LOG)"
+    Write-Host "流送日志：$($settings.VICTORY_DSTORAGE_LOG)"
 }
 foreach ($k in $More.Keys) { $settings[$k] = $More[$k] }
 
@@ -348,9 +348,9 @@ foreach ($k in $More.Keys) { $settings[$k] = $More[$k] }
 # this same variable, so the default is taken only when none was given.)
 if (-not $Victory) { $Victory = Join-Path $PSScriptRoot "..\target\$Build\victory.exe" }
 $victory = $Victory
-Write-Host "victory.exe: $victory"
-if (-not (Test-Path $victory)) { Write-Host "No $victory. Build it first (README.md)."; exit 1 }
-if (-not $Warm -and -not $Shaders -and -not (Test-Path $Exe)) { Write-Host "No $Exe."; exit 1 }
+Write-Host "victory.exe：$victory"
+if (-not (Test-Path $victory)) { Write-Host "找不到 $victory。请先构建（见 README.md）。"; exit 1 }
+if (-not $Warm -and -not $Shaders -and -not (Test-Path $Exe)) { Write-Host "找不到 $Exe。"; exit 1 }
 # (Other settings left over in this window go; where your files are stays.)
 $paths = 'VICTORY_CONFIG', 'VICTORY_GAME_DIR', 'VICTORY_CACHE_DIR', 'VICTORY_DATA_DIR', 'VICTORY_FIDELITYFX_DIR', 'VICTORY_STREAMLINE_DIR', 'VICTORY_D3D12_ADAPTER'
 $inherited = @(Get-ChildItem Env:VICTORY_* | Where-Object { $_.Name -notin $paths })
@@ -375,7 +375,7 @@ $discarded = $inherited | Where-Object {
     $_.Name -notin $More.Keys -and -not $_.Value.Equals([Environment]::GetEnvironmentVariable($_.Name))
 } | Sort-Object Name
 if ($discarded) {
-    Write-Host "Discarded inherited values for $($discarded.Name -join ', '). Use -More to pass them explicitly."
+    Write-Host "已丢弃继承来的这些设置：$($discarded.Name -join '、')。要用它们请用 -More 显式传入。"
 }
 Push-Location (Join-Path $PSScriptRoot '..')   # victory.toml is looked for here
 try {

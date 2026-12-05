@@ -90,9 +90,9 @@ impl PagefileInfo {
                 fmt_gb(self.configured_initial_mb)
             }
         } else if self.system_managed {
-            "System managed".to_owned()
+            "系统管理".to_owned()
         } else {
-            "Disabled / custom".to_owned()
+            "已禁用 / 自定义".to_owned()
         }
     }
 
@@ -314,7 +314,7 @@ fn apply_elevated(hwnd: HWND, drive: &str, init_mb: u64, max_mb: u64) -> ApplyOu
         .map_or(0, |d| d.as_nanos());
     let script_path: PathBuf = std::env::temp_dir().join(format!("revictory-pagefile-{}-{stamp}.ps1", std::process::id()));
     if let Err(e) = std::fs::write(&script_path, script) {
-        return ApplyOutcome::Failed(format!("Could not write temporary setup script: {e}"));
+        return ApplyOutcome::Failed(format!("无法写入临时安装脚本：{e}"));
     }
 
     let ps_exe = std::env::var("SystemRoot")
@@ -347,7 +347,7 @@ fn apply_elevated(hwnd: HWND, drive: &str, init_mb: u64, max_mb: u64) -> ApplyOu
         if err == ERROR_CANCELLED {
             ApplyOutcome::Cancelled
         } else {
-            ApplyOutcome::Failed(format!("Windows could not start elevated setup (error {err})."))
+            ApplyOutcome::Failed(format!("Windows 无法启动提权安装（错误 {err}）。"))
         }
     } else if sei.hProcess.is_null() {
         ApplyOutcome::Applied
@@ -362,7 +362,7 @@ fn apply_elevated(hwnd: HWND, drive: &str, init_mb: u64, max_mb: u64) -> ApplyOu
         if exit_code == 0 {
             ApplyOutcome::Applied
         } else {
-            ApplyOutcome::Failed(format!("Elevated setup exited with code {exit_code}."))
+            ApplyOutcome::Failed(format!("提权安装的退出码为 {exit_code}。"))
         }
     };
 
@@ -382,14 +382,7 @@ fn msg_box(hwnd: HWND, text: &str, title: &str, flags: u32) -> i32 {
     unsafe { MessageBoxW(hwnd, t.as_ptr(), cap.as_ptr(), flags) }
 }
 
-const MANUAL_STEPS: &str = "\
-1. Click the 'Advanced' tab at the top.\r\n\
-2. Under 'Virtual memory', click 'Change...'.\r\n\
-3. Uncheck 'Automatically manage paging file size for all drives'.\r\n\
-4. Select a drive with at least 40–56 GB free, choose 'Custom size':\r\n\
-   • Initial size (MB): 32768\r\n\
-   • Maximum size (MB): 49152\r\n\
-5. Click 'Set', then 'OK', and restart Windows.";
+const MANUAL_STEPS: &str = "1. 点击顶部的「高级」选项卡。\r\n2. 在「虚拟内存」下点击「更改...」。\r\n3. 取消勾选「自动管理所有驱动器的分页文件大小」。\r\n4. 选择一个至少有 40–56 GB 可用空间的驱动器，选择「自定义大小」：\r\n• 初始大小（MB）：32768\r\n• 最大值（MB）：49152\r\n5. 点击「设置」，再点「确定」，然后重启 Windows。";
 
 /// Runs the interactive pagefile guidance / automated setup flow.
 /// Returns a short status message if the launcher status line should update.
@@ -397,47 +390,37 @@ pub(super) fn assist(hwnd: HWND, info: &PagefileInfo) -> Option<String> {
     match info.health() {
         PagefileHealth::Ok => {
             let msg = format!(
-                "Your Windows pagefile is {} (configured: {}), which already meets the 32 GB+ recommendation.\r\n\r\n\
-                 Would you like to open Windows Virtual Memory settings anyway?",
+                "你的 Windows 页面文件为 {}（已配置：{}），已满足 32 GB 以上的建议值。\r\n\r\n仍要打开 Windows 虚拟内存设置吗？",
                 info.live_gb_text(),
                 info.configured_text(),
             );
-            if msg_box(hwnd, &msg, "ReVIctory — Pagefile Check", MB_YESNO | MB_ICONINFORMATION) == IDYES {
+            if msg_box(hwnd, &msg, "ReVIctory — 页面文件检查", MB_YESNO | MB_ICONINFORMATION) == IDYES {
                 open_windows_virtual_memory();
-                return Some("Opened Windows Virtual Memory settings.".to_owned());
+                return Some("已打开 Windows 虚拟内存设置。".to_owned());
             }
             None
         }
         PagefileHealth::PendingReboot => {
             let msg = format!(
-                "Your pagefile is configured to {} (currently {} active).\r\n\r\n\
-                 Restart Windows for the new pagefile size to take effect.\r\n\r\n\
-                 Would you like to open Windows Virtual Memory settings to review it?",
+                "页面文件已配置为 {}（当前生效 {}）。\r\n\r\n重启 Windows 后新的页面文件大小才会生效。\r\n\r\n要打开 Windows 虚拟内存设置查看一下吗？",
                 info.configured_text(),
                 info.live_gb_text(),
             );
-            if msg_box(hwnd, &msg, "ReVIctory — Restart Required", MB_YESNO | MB_ICONINFORMATION) == IDYES {
+            if msg_box(hwnd, &msg, "ReVIctory — 需要重启", MB_YESNO | MB_ICONINFORMATION) == IDYES {
                 open_windows_virtual_memory();
-                return Some("Opened Windows Virtual Memory settings.".to_owned());
+                return Some("已打开 Windows 虚拟内存设置。".to_owned());
             }
             None
         }
         PagefileHealth::Low => {
             if let Some((init_mb, max_mb)) = info.recommended_target() {
                 let target_desc = if max_mb > init_mb {
-                    format!("{} initial / {} max ({init_mb}–{max_mb} MB)", fmt_gb(init_mb), fmt_gb(max_mb))
+                    format!("初始 {} / 最大 {}（{init_mb}–{max_mb} MB）", fmt_gb(init_mb), fmt_gb(max_mb))
                 } else {
-                    format!("{} fixed ({init_mb} MB)", fmt_gb(init_mb))
+                    format!("固定 {}（{init_mb} MB）", fmt_gb(init_mb))
                 };
                 let msg = format!(
-                    "Your Windows pagefile is currently {} ({}, {} RAM detected).\r\n\r\n\
-                     The title needs a 32 GB+ pagefile to give Windows enough commit memory — below 32 GB, \
-                     you can get repeated 1.5s stutter spikes and out-of-memory crashes.\r\n\r\n\
-                     Would you like ReVIctory to configure {}\\pagefile.sys to {target_desc} automatically?\r\n\
-                     ({} free on {})\r\n\r\n\
-                     • Yes — Set it automatically now (asks for Admin UAC; PC restart required)\r\n\
-                     • No — Open Windows Virtual Memory settings with manual steps\r\n\
-                     • Cancel — Do nothing",
+                    "你的 Windows 页面文件当前为 {}（{}，检测到 {} 内存）。\r\n\r\n游戏需要 32 GB 以上的页面文件，才能给 Windows 足够的提交内存 — 低于 32 GB 时会出现反复 1.5 秒的卡顿峰值，甚至内存不足崩溃。\r\n\r\n要让 ReVIctory 自动把 {}\\pagefile.sys 配置为 {target_desc} 吗？\r\n（{} 在 {} 上可用）\r\n\r\n• 是 — 现在就自动设置（会请求管理员 UAC；需要重启电脑）\r\n• 否 — 打开 Windows 虚拟内存设置，按步骤手动操作\r\n• 取消 — 什么都不做",
                     info.live_gb_text(),
                     info.configured_text(),
                     fmt_gb(info.phys_mb),
@@ -445,49 +428,46 @@ pub(super) fn assist(hwnd: HWND, info: &PagefileInfo) -> Option<String> {
                     fmt_gb(info.free_mb),
                     info.drive,
                 );
-                match msg_box(hwnd, &msg, "ReVIctory — Low Pagefile Warning", MB_YESNOCANCEL | MB_ICONWARNING) {
+                match msg_box(hwnd, &msg, "ReVIctory — 页面文件偏小", MB_YESNOCANCEL | MB_ICONWARNING) {
                     IDYES => match apply_elevated(hwnd, &info.drive, init_mb, max_mb) {
                         ApplyOutcome::Applied => {
                             let done = format!(
-                                "Pagefile configured to {target_desc} on {}\\pagefile.sys.\r\n\r\n\
-                                 Please restart Windows before playing so the new commit limit takes effect.",
+                                "已将 {}\\pagefile.sys 配置为 {target_desc}。\r\n\r\n请在游玩前重启 Windows，让新的提交上限生效。",
                                 info.drive
                             );
-                            msg_box(hwnd, &done, "ReVIctory — Pagefile Configured", MB_OK | MB_ICONINFORMATION);
-                            Some("Pagefile set to 32 GB+ — restart Windows to apply.".to_owned())
+                            msg_box(hwnd, &done, "ReVIctory — 页面文件已配置", MB_OK | MB_ICONINFORMATION);
+                            Some("页面文件已设为 32 GB 以上 — 重启 Windows 后生效。".to_owned())
                         }
-                        ApplyOutcome::Cancelled => Some("Pagefile setup cancelled (Admin prompt declined).".to_owned()),
+                        ApplyOutcome::Cancelled => Some("已取消页面文件设置（拒绝了管理员提权）。".to_owned()),
                         ApplyOutcome::Failed(err) => {
                             let fail = format!(
-                                "{err}\r\n\r\nWould you like to open Windows Virtual Memory settings to set it manually?"
+                                "{err}\r\n\r\n要打开 Windows 虚拟内存设置手动配置吗？"
                             );
-                            if msg_box(hwnd, &fail, "ReVIctory — Pagefile Setup Failed", MB_YESNO | MB_ICONWARNING) == IDYES {
+                            if msg_box(hwnd, &fail, "ReVIctory — 页面文件设置失败", MB_YESNO | MB_ICONWARNING) == IDYES {
                                 open_windows_virtual_memory();
-                                msg_box(hwnd, MANUAL_STEPS, "ReVIctory — Manual Pagefile Steps", MB_OK | MB_ICONINFORMATION);
+                                msg_box(hwnd, MANUAL_STEPS, "ReVIctory — 手动设置页面文件", MB_OK | MB_ICONINFORMATION);
                             }
-                            Some("Automatic pagefile setup failed.".to_owned())
+                            Some("自动设置页面文件失败。".to_owned())
                         }
                     },
                     IDNO => {
                         open_windows_virtual_memory();
-                        msg_box(hwnd, MANUAL_STEPS, "ReVIctory — Manual Pagefile Steps", MB_OK | MB_ICONINFORMATION);
-                        Some("Opened Windows Virtual Memory settings.".to_owned())
+                        msg_box(hwnd, MANUAL_STEPS, "ReVIctory — 手动设置页面文件", MB_OK | MB_ICONINFORMATION);
+                        Some("已打开 Windows 虚拟内存设置。".to_owned())
                     }
                     _ => None,
                 }
             } else {
                 let msg = format!(
-                    "Your Windows pagefile is currently {} (32 GB+ recommended to prevent stutter and crashes).\r\n\r\n\
-                     Drive {} only has {} free, so automatic setup was skipped to keep at least 8 GB free on your OS drive.\r\n\r\n\
-                     Would you like to open Windows Virtual Memory settings so you can place a 32–48 GB pagefile on another drive?",
+                    "你的 Windows 页面文件当前为 {}（建议 32 GB 以上，以免卡顿与崩溃）。\r\n\r\n驱动器 {} 只剩 {} 可用，为给系统盘保留至少 8 GB，已跳过自动设置。\r\n\r\n要打开 Windows 虚拟内存设置，把 32–48 GB 的页面文件放到其他驱动器上吗？",
                     info.live_gb_text(),
                     info.drive,
                     fmt_gb(info.free_mb),
                 );
-                if msg_box(hwnd, &msg, "ReVIctory — Low Pagefile & Disk Space", MB_YESNO | MB_ICONWARNING) == IDYES {
+                if msg_box(hwnd, &msg, "ReVIctory — 页面文件偏小且磁盘空间不足", MB_YESNO | MB_ICONWARNING) == IDYES {
                     open_windows_virtual_memory();
-                    msg_box(hwnd, MANUAL_STEPS, "ReVIctory — Manual Pagefile Steps", MB_OK | MB_ICONINFORMATION);
-                    return Some("Opened Windows Virtual Memory settings.".to_owned());
+                    msg_box(hwnd, MANUAL_STEPS, "ReVIctory — 手动设置页面文件", MB_OK | MB_ICONINFORMATION);
+                    return Some("已打开 Windows 虚拟内存设置。".to_owned());
                 }
                 None
             }

@@ -1,31 +1,31 @@
-# Copy to `victory.toml` (git-ignored) and point it at YOUR files.
-# Every path must be OUTSIDE the repository; the tools refuse otherwise.
-# Environment variables (shown below) take precedence over this file.
-# VICTORY_CONFIG selects a different config file.
+# 复制为 victory.toml（已被 git 忽略），并指向你自己的文件。
+# 所有路径都必须在仓库之外；否则工具会拒绝运行。
+# 环境变量（见下）优先于本文件。
+# VICTORY_CONFIG 可以选择另一个配置文件。
 
 [paths]
-# Your own dump of the title.     env: VICTORY_GAME_DIR
+# 你自己导出的游戏副本。    环境变量：VICTORY_GAME_DIR
 game_dir = 'D:\victory-data\game'
 
-# AMD's PC FidelityFX upscaler for -Fsr3 / -Fsr4K: the folder holding
-# amd_fidelityfx_upscaler_dx12.dll from the FidelityFX SDK's
-# Kits\FidelityFX\signedbin (2.4.0 holds FSR 3.1 and 4).   env: VICTORY_FIDELITYFX_DIR
-# For -FrameGen it also holds amd_fidelityfx_framegeneration_dx12.dll from there.
+# AMD 的 PC FidelityFX 超分，用于 -Fsr3 / -Fsr4K：即放着 FidelityFX SDK 的
+# Kits\FidelityFX\signedbin 里 amd_fidelityfx_upscaler_dx12.dll 的文件夹
+# （2.4.0 同时含 FSR 3.1 与 4）。    环境变量：VICTORY_FIDELITYFX_DIR
+# 用 -FrameGen 时，该文件夹里还要有同一来源的 amd_fidelityfx_framegeneration_dx12.dll。
 # fidelityfx_dir = 'C:\victory-data\fidelityfx-2.4.0'
 
-# NVIDIA Streamline SDK DLLs for -Dlss / -DlssFrameGen on GeForce RTX GPUs:
-# the folder holding sl.interposer.dll, sl.common.dll, sl.dlss.dll, nvngx_dlss.dll
-# (and sl.dlss_g.dll, sl.reflex.dll, sl.pcl.dll, nvngx_dlssg.dll for Frame Gen).
-# env: VICTORY_STREAMLINE_DIR
+# NVIDIA Streamline SDK 的 DLL，用于 GeForce RTX 上的 -Dlss / -DlssFrameGen：
+# 即放着 sl.interposer.dll、sl.common.dll、sl.dlss.dll、nvngx_dlss.dll 的文件夹
+# （帧生成还需要 sl.dlss_g.dll、sl.reflex.dll、sl.pcl.dll、nvngx_dlssg.dll）。
+# 环境变量：VICTORY_STREAMLINE_DIR
 # streamline_dir = 'C:\victory-data\streamline'
 
-# Derived data. Default: %LOCALAPPDATA%\revictory\cache.   env: VICTORY_CACHE_DIR
+# 派生数据。默认：%LOCALAPPDATA%\revictory\cache。    环境变量：VICTORY_CACHE_DIR
 # cache_dir = 'D:\victory-data\cache'
 
-# What titles save (persistent local storage), kept apart from the cache.
-# Default: %LOCALAPPDATA%\revictory\data.   env: VICTORY_DATA_DIR
+# 游戏保存的内容（持久化本地存储），与缓存分开存放。
+# 默认：%LOCALAPPDATA%\revictory\data。    环境变量：VICTORY_DATA_DIR
 # data_dir = 'D:\victory-data\data'
 
-# Other Xbox Series titles used to test platform-level code.
-# env: VICTORY_TEST_TITLES (separated by ';')
+# 用来测试平台层代码的其他 Xbox Series 游戏。
+# 环境变量：VICTORY_TEST_TITLES（用 ';' 分隔）
 test_titles = []

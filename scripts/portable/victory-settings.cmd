@@ -1,33 +1,34 @@
 @echo off
-rem The settings scripts\play.ps1 plays with by default (-Fast -Stream; keep in step with
-rem it); victory-play.cmd adds what -SoftPages does unless given the word nosoftpages.
-rem Called by victory-play.cmd and victory-shaders.cmd; not meant to be run alone.
+chcp 65001 >nul
+rem scripts\play.ps1 默认游玩用的设置（-Fast -Stream；请与它保持一致）；victory-play.cmd
+rem 会在此之上加上 -SoftPages 的效果，除非传了 nosoftpages。
+rem 由 victory-play.cmd 与 victory-shaders.cmd 调用，不建议单独运行。
 
-rem Where the game is: the folder these files are in.
+rem 游戏在哪里：这些文件所在的文件夹。
 set "VICTORY_GAME_DIR=%~dp0."
 
-rem The folder holding AMD's amd_fidelityfx_upscaler_dx12.dll (FidelityFX SDK,
-rem Kits\FidelityFX\signedbin), for "victory-play.cmd fsr3": a "fidelityfx"
-rem folder next to these files if there is one; or name yours here, e.g.
+rem 放着 AMD 的 amd_fidelityfx_upscaler_dx12.dll 的文件夹（FidelityFX SDK，
+rem Kits\FidelityFX\signedbin），供 "victory-play.cmd fsr3" 使用：如果这些文件旁边
+rem 有 fidelityfx 文件夹就用它；或者在这里写你自己的，例如
 rem   set "VICTORY_FIDELITYFX_DIR=C:\victory-data\fidelityfx-2.4.0"
-rem (else [paths].fidelityfx_dir in a victory.toml next to these files).
-rem For "victory-play.cmd fsr3 framegen" the same folder also holds
-rem amd_fidelityfx_framegeneration_dx12.dll from the same SDK release.
+rem （否则用这些文件旁边 victory.toml 里的 [paths].fidelityfx_dir）。
+rem 对 "victory-play.cmd fsr3 framegen"，同一文件夹还要有同一 SDK 版本里的
+rem amd_fidelityfx_framegeneration_dx12.dll。
 if not defined VICTORY_FIDELITYFX_DIR if exist "%~dp0fidelityfx\amd_fidelityfx_upscaler_dx12.dll" set "VICTORY_FIDELITYFX_DIR=%~dp0fidelityfx"
 
-rem Base settings.
+rem 基础设置。
 set VICTORY_TEXTURE_NO_WAIT=1
 set VICTORY_RELAY_COPY=1
 set VICTORY_AMBIENT=0.8
-rem The title's own 30 fps cap (0 uncaps, 16.667 for 60).
+rem 游戏自带的 30 fps 上限（0 为不限制，60 fps 用 16.667）。
 set VICTORY_FRAME_INTERVAL_MS=33.333
 
-rem The newer, faster ways (what -Safe leaves out).
+rem 较新的快速路径（-Safe 会关掉的部分）。
 set VICTORY_THIN=1
 set VICTORY_JOIN_PARTS=8
 set VICTORY_UPLOAD_AHEAD=1
 
-rem -Fast.
+rem -Fast。
 set VICTORY_PORT_GUARD=1
 set VICTORY_PORT_JOURNAL=1
 set VICTORY_PORT_DESCRIPTORS=1
@@ -51,24 +52,24 @@ set VICTORY_TITLE_PUMP_RETIRE=1
 set VICTORY_TITLE_PUMP_POLL=1
 set VICTORY_TITLE_PUMP_WAIT_US=1500
 set VICTORY_TITLE_POLL_MID=1
-rem The end of each submission on a thread of its own.
+rem 每次提交的收尾放到独立线程上。
 set VICTORY_SEND_STAGE=1
 set VICTORY_TITLE_SUBMIT_MERGE=1
-rem (VICTORY_INDIRECT_BATCH_WIDE, VICTORY_CLAMP_SCAN and VICTORY_JOIN_SEND: only with the
-rem software page table, "victory-play.cmd softpages", which sets them.)
+rem （VICTORY_INDIRECT_BATCH_WIDE、VICTORY_CLAMP_SCAN 与 VICTORY_JOIN_SEND：只在
+rem 软件页表下使用，由 "victory-play.cmd softpages" 设置它们。）
 set "VICTORY_INDIRECT_BATCH_WIDE="
 set "VICTORY_CLAMP_SCAN="
 set "VICTORY_JOIN_SEND="
-rem Device-removed data kept to the faulting address (diagnostics builds).
+rem 设备移除时的数据只保留到出错地址（诊断构建）。
 set VICTORY_D3D12_DRED=faults
 
-rem -Stream.
+rem -Stream。
 set VICTORY_TITLE_STREAM_RING=32
 set VICTORY_TITLE_TEX_JOB_CAPS=2
 
-rem The streaming path of 2026-11-27 11:55 (docs/streaming-paths.md): the software
-rem page table off. "victory-play.cmd softpages" (scripts\play.ps1 -SoftPages) turns the
-rem table on, with the five switches it is played with.
+rem 2026-11-27 11:55 的流送路径（docs/streaming-paths.md）：软件页表关闭。
+rem "victory-play.cmd softpages"（scripts\play.ps1 -SoftPages）会打开页表，并带上
+rem 一起游玩时用的五个开关。
 set "VICTORY_SOFT_PAGES="
 set "VICTORY_SOFT_TITLE_MAPS="
 set "VICTORY_SOFT_WRITE_PAGES="
